@@ -15,6 +15,26 @@ The backend services aren't built yet, so the site runs on built-in demo data. A
 the browser. The footer shows **Demo data (API offline)**. When the user, product and order services answer on `/api`,
 it switches to **API live** by itself.
 
+## Services
+
+| Folder | Owner | What it is | Port (inside Docker) | Database |
+|---|---|---|---|---|
+| `services/gateway` | Member 1 | nginx: serves the website, forwards `/api/...` | 80 (host 8088) | none |
+| `services/user` | Member 2 | Node.js: register, login | 3001 | `user_db` (host 5433) |
+| `services/product` | Member 3 | Node.js: product catalog | 3002 | `product_db` (host 5434) |
+| `services/order` | Member 4 | Node.js: orders | 3003 | `order_db` (host 5435) |
+
+The user, product and order services are starters: `GET /health` works and every other route returns 501,
+so the site keeps using demo data until each service is built. Each folder's README lists its planned API.
+
+### Run everything with Docker
+
+```bash
+cp .env.example .env        # then change the passwords
+docker compose up --build
+```
+Open http://localhost:8088. Check a service: `docker compose exec user wget -qO- localhost:3001/health`.
+
 ## Run on your laptop
 
 ```bash

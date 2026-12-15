@@ -1,0 +1,94 @@
+# STRATA local stack: gateway + 3 services, each service with its own PostgreSQL.
+# Setup:  cp .env.example .env   then   docker compose up --build
+# Site:   http://localhost:${GATEWAY_PORT:-8088}
+# DBs from your laptop: user_db on 5433, product_db on 5434, order_db on 5435 (localhost only)
+
+x-db: &db
+  image: postgres:16-alpine
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+
+services:
+  gateway:
+    build: ./services/gateway
+    ports:
+      - "${GATEWAY_PORT:-8088}:80"
+    depends_on: [user, product, order]
+    restart: unless-stopped
+
+  user:
+    build: ./services/user
+    environment:
+      PORT: 3001
+      DB_HOST: user-db
+      DB_PORT: 5432
+      DB_NAME: user_db
+      DB_USER: ${USER_DB_USER}
+      DB_PASSWORD: ${USER_DB_PASSWORD}
+    depends_on:
+      user-db: { condition: service_healthy }
+    restart: unless-stopped
+
+  product:
+    build: ./services/product
+    environment:
+      PORT: 3002
+      DB_HOST: product-db
+      DB_PORT: 5432
+      DB_NAME: product_db
+      DB_USER: ${PRODUCT_DB_USER}
+      DB_PASSWORD: ${PRODUCT_DB_PASSWORD}
+    depends_on:
+      product-db: { condition: service_healthy }
+    restart: unless-stopped
+
+  order:
+    build: ./services/order
+    environment:
+      PORT: 3003
+      DB_HOST: order-db
+      DB_PORT: 5432
+      DB_NAME: order_db
+      DB_USER: ${ORDER_DB_USER}
+      DB_PASSWORD: ${ORDER_DB_PASSWORD}
+      USER_SERVICE_URL: http://user:3001
+      PRODUCT_SERVICE_URL: http://product:3002
+    depends_on:
+      order-db: { condition: service_healthy }
+    restart: unless-stopped
+
+  user-db:
+    <<: *db
+    environment:
+      POSTGRES_DB: user_db
+      POSTGRES_USER: ${USER_DB_USER}
+      POSTGRES_PASSWORD: ${USER_DB_PASSWORD}
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: [user-db-data:/var/lib/postgresql/data]
+
+  product-db:
+    <<: *db
+    environment:
+      POSTGRES_DB: product_db
+      POSTGRES_USER: ${PRODUCT_DB_USER}
+      POSTGRES_PASSWORD: ${PRODUCT_DB_PASSWORD}
+    ports: ["127.0.0.1:5434:5432"]
+    volumes: [product-db-data:/var/lib/postgresql/data]
+
+  order-db:
+    <<: *db
+    environment:
+      POSTGRES_DB: order_db
+      POSTGRES_USER: ${ORDER_DB_USER}
+      POSTGRES_PASSWORD: ${ORDER_DB_PASSWORD}
+    ports: ["127.0.0.1:5435:5432"]
+    volumes: [order-db-data:/var/lib/postgresql/data]
+
+volumes:
+  user-db-data:
+  product-db-data:
+  order-db-data:
