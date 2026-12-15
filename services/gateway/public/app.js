@@ -19,7 +19,7 @@
 
   /* ---------------- state ---------------- */
   let cart = api.store.get('cart', []);           // [{id, qty}]
-  let user = api.store.get('user', null);         // {id, name, email}
+  let user = api.store.get('user', null);         // {id, name, email, address, city}
   let products = [];
   const saveCart = () => { api.store.set('cart', cart); renderBag(); };
   const setUser = (u) => { user = u; api.store.set('user', u); };
@@ -184,8 +184,8 @@
         </div>
         <form class="stack" id="checkoutForm" data-fade novalidate>
           <label class="field"><span>Full name*</span><input name="name" required autocomplete="name" value="${esc(user.name)}" /></label>
-          <label class="field"><span>Address*</span><input name="address" required autocomplete="street-address" /></label>
-          <label class="field"><span>City*</span><input name="city" required autocomplete="address-level2" /></label>
+          <label class="field"><span>Address*</span><input name="address" required autocomplete="street-address" value="${esc(user.address || '')}" /></label>
+          <label class="field"><span>City*</span><input name="city" required autocomplete="address-level2" value="${esc(user.city || '')}" /></label>
           <p class="mono muted">Demo store: no payment is taken.</p>
           <p class="err" id="checkoutErr"></p>
           <button class="btn-solid" type="submit">Place order · ${money(total)}</button>
@@ -213,6 +213,8 @@
           ${mode === 'register' ? '<label class="field"><span>Name*</span><input name="name" required autocomplete="name" /></label>' : ''}
           <label class="field"><span>Email*</span><input name="email" type="email" required autocomplete="email" /></label>
           <label class="field"><span>Password*</span><input name="password" type="password" required minlength="6" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" /></label>
+          ${mode === 'register' ? `<label class="field"><span>Address*</span><input name="address" required autocomplete="street-address" /></label>
+          <label class="field"><span>City*</span><input name="city" required autocomplete="address-level2" /></label>` : ''}
           <p class="err" id="authErr"></p>
           <button class="btn-solid" type="submit">${mode === 'login' ? 'Log in' : 'Create account'}</button>
         </form>
@@ -423,6 +425,7 @@
       if (!/^\S+@\S+\.\S+$/.test(f.email || '')) return (err.textContent = 'Enter a valid email.');
       if ((f.password || '').length < 6) return (err.textContent = 'Password needs at least 6 characters.');
       if (auth.dataset.mode === 'register' && !f.name?.trim()) return (err.textContent = 'Enter your name.');
+      if (auth.dataset.mode === 'register' && (!f.address?.trim() || !f.city?.trim())) return (err.textContent = 'Enter your address and city.');
       try {
         const u = auth.dataset.mode === 'register' ? await api.register(f) : await api.login(f);
         setUser(u); updateAccount();

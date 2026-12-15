@@ -9,9 +9,9 @@
  * Contract used (keep docs/api-contracts.md in sync):
  *   GET  /api/products               -> Product[]
  *   GET  /api/products/:id           -> Product
- *   POST /api/users/register  {name,email,password} -> {id,name,email}
- *   POST /api/users/login     {email,password}      -> {id,name,email}
- *   POST /api/orders          {userId, items:[{productId,qty}]} -> Order
+ *   POST /api/users/register  {name,email,password,address,city} -> {id,name,email,address,city}
+ *   POST /api/users/login     {email,password}      -> {id,name,email,address,city}
+ *   POST /api/orders          {userId, items:[{productId,qty}], shipping:{name,address,city}} -> Order
  *   GET  /api/orders?userId=  -> Order[]
  */
 (function () {
@@ -121,7 +121,7 @@
     register: (body) => withFallback(() => call('/users/register', { method: 'POST', body }), () => {
       const users = store.get('users', []);
       if (users.some((u) => u.email === body.email)) { const e = new Error('That email already has an account'); e.http = 409; throw e; }
-      const user = { id: 'u_' + Date.now(), name: body.name, email: body.email, password: body.password };
+      const user = { id: 'u_' + Date.now(), name: body.name, email: body.email, address: body.address, city: body.city, password: body.password };
       users.push(user); store.set('users', users);
       const { password, ...pub } = user; return pub;
     }),

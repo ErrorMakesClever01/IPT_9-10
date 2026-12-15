@@ -83,6 +83,8 @@ services:
       PRODUCT_SERVICE_URL: http://product:3002
     depends_on:
       order-db: { condition: service_healthy }
+      user: { condition: service_healthy }
+      product: { condition: service_healthy }
     restart: unless-stopped
 
   user-db:
@@ -97,6 +99,9 @@ services:
     volumes:
       - user-db-data:/var/lib/postgresql/data
       - ./db/init/01-app-user.sh:/docker-entrypoint-initdb.d/01-app-user.sh:ro
+      # users table(s), created on first start
+      - ./services/user/db/init/02-users.sh:/docker-entrypoint-initdb.d/02-users.sh:ro
+      - ./services/user/db/init/users.sql:/seed/users.sql:ro
 
   product-db:
     <<: *db
@@ -126,6 +131,9 @@ services:
     volumes:
       - order-db-data:/var/lib/postgresql/data
       - ./db/init/01-app-user.sh:/docker-entrypoint-initdb.d/01-app-user.sh:ro
+      # orders table(s), created on first start
+      - ./services/order/db/init/02-orders.sh:/docker-entrypoint-initdb.d/02-orders.sh:ro
+      - ./services/order/db/init/orders.sql:/seed/orders.sql:ro
 
 volumes:
   user-db-data:
