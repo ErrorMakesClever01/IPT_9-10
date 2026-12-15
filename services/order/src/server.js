@@ -12,9 +12,10 @@ app.get('/health', (req, res) => {
   res.json({ service: SERVICE, status: 'ok', db: process.env.DB_HOST ? 'configured' : 'not configured' });
 });
 
-// Anything not built yet answers 501 so the frontend keeps using its demo data.
+// Anything not built yet answers 501 in plain text. The website treats a non-JSON
+// answer as "backend not available" and keeps using its demo data.
 app.use((req, res) => {
-  res.status(501).json({ error: 'not implemented yet', service: SERVICE, path: req.path });
+  res.status(501).type('text').send(`${SERVICE} service: ${req.path} is not implemented yet`);
 });
 
 const server = app.listen(PORT, () => console.log(`${SERVICE} service listening on ${PORT}`));
