@@ -16,7 +16,7 @@ services:
   gateway:
     build: ./services/gateway
     ports:
-      - "${GATEWAY_PORT:-8088}:80"
+      - "${GATEWAY_PORT:-8088}:8080"
     depends_on: [user, product, order]
     restart: unless-stopped
 
