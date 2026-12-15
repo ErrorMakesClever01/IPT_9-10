@@ -2,6 +2,7 @@
 # Setup:  cp .env.example .env   then   docker compose up --build
 # Site:   http://localhost:${GATEWAY_PORT:-8088}
 # DBs from your laptop: user_db on 5433, product_db on 5434, order_db on 5435 (localhost only)
+# Each service gets only its own DB login; db/init creates it on first start.
 
 x-db: &db
   image: postgres:16-alpine
@@ -15,13 +16,26 @@ x-db: &db
 services:
   gateway:
     build: ./services/gateway
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     ports:
       - "${GATEWAY_PORT:-8088}:8080"
-    depends_on: [user, product, order]
+    depends_on:
+      user: { condition: service_healthy }
+      product: { condition: service_healthy }
+      order: { condition: service_healthy }
     restart: unless-stopped
 
   user:
     build: ./services/user
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     environment:
       PORT: 3001
       DB_HOST: user-db
@@ -35,6 +49,11 @@ services:
 
   product:
     build: ./services/product
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3002/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     environment:
       PORT: 3002
       DB_HOST: product-db
@@ -48,6 +67,11 @@ services:
 
   order:
     build: ./services/order
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3003/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     environment:
       PORT: 3003
       DB_HOST: order-db
@@ -65,28 +89,40 @@ services:
     <<: *db
     environment:
       POSTGRES_DB: user_db
-      POSTGRES_USER: ${USER_DB_USER}
-      POSTGRES_PASSWORD: ${USER_DB_PASSWORD}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${USER_DB_ADMIN_PASSWORD}
+      APP_DB_USER: ${USER_DB_USER}
+      APP_DB_PASSWORD: ${USER_DB_PASSWORD}
     ports: ["127.0.0.1:5433:5432"]
-    volumes: [user-db-data:/var/lib/postgresql/data]
+    volumes:
+      - user-db-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
 
   product-db:
     <<: *db
     environment:
       POSTGRES_DB: product_db
-      POSTGRES_USER: ${PRODUCT_DB_USER}
-      POSTGRES_PASSWORD: ${PRODUCT_DB_PASSWORD}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PRODUCT_DB_ADMIN_PASSWORD}
+      APP_DB_USER: ${PRODUCT_DB_USER}
+      APP_DB_PASSWORD: ${PRODUCT_DB_PASSWORD}
     ports: ["127.0.0.1:5434:5432"]
-    volumes: [product-db-data:/var/lib/postgresql/data]
+    volumes:
+      - product-db-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
 
   order-db:
     <<: *db
     environment:
       POSTGRES_DB: order_db
-      POSTGRES_USER: ${ORDER_DB_USER}
-      POSTGRES_PASSWORD: ${ORDER_DB_PASSWORD}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${ORDER_DB_ADMIN_PASSWORD}
+      APP_DB_USER: ${ORDER_DB_USER}
+      APP_DB_PASSWORD: ${ORDER_DB_PASSWORD}
     ports: ["127.0.0.1:5435:5432"]
-    volumes: [order-db-data:/var/lib/postgresql/data]
+    volumes:
+      - order-db-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
 
 volumes:
   user-db-data:

@@ -24,7 +24,9 @@ Terraform on AWS, Kubernetes and Prometheus/Grafana.
       user_db    product_db  order_db     PostgreSQL 16, one per service
 ```
 
-Each service owns its own data. No service reads another service's database. If the order service needs
+Each service owns its own data. No service reads another service's database. Each database has two logins: the
+`postgres` superuser for admin work only, and the service's own login (for example `product_svc`), which can use
+only its own database and has no admin rights. The service gets only its own login. If the order service needs
 a user or product, it calls that service over HTTP (`USER_SERVICE_URL`, `PRODUCT_SERVICE_URL`).
 
 ## Team
@@ -44,6 +46,7 @@ services/
   user/      src/server.js, package.json, Dockerfile, README.md
   product/   src/server.js, package.json, Dockerfile, README.md
   order/     src/server.js, package.json, Dockerfile, README.md
+db/init/             creates each service's own limited database login on first start
 docker-compose.yml   runs everything locally
 .env.example         copy to .env (git-ignored) for local passwords
 ```
@@ -105,9 +108,11 @@ docker compose ps             # all 7 containers should say (healthy)
 - Website: http://localhost:8088
 - Gateway health: http://localhost:8088/health
 - Service health (from inside the stack): `docker compose exec gateway wget -qO- http://product:3002/health`
-- Database shell: `docker compose exec product-db psql -U <PRODUCT_DB_USER> -d product_db`
+- Database shell: `docker compose exec product-db psql -U product_svc -d product_db`
 - Logs: `docker compose logs -f product`
 - Stop: `docker compose down` (add `-v` to delete the database data too)
+- The database logins are created only the first time a database starts empty. If you change a password in
+  `.env` later, run `docker compose down -v` once so they are created again (this deletes the data).
 
 To work on one service without Docker: `cd services/product`, `npm install`, `npm start`.
 
