@@ -420,11 +420,7 @@
     const media = $('[data-split-media]');
     if (media) {
       const imgs = $$('img', media);
-      ScrollTrigger.matchMedia({
-        '(min-width: 901px)': () => {
-          ScrollTrigger.create({ trigger: media, pin: true, start: 'top top', endTrigger: '.split-text', end: 'bottom bottom', pinSpacing: false });
-        },
-      });
+      // the photo stays in view with CSS position: sticky (no GSAP pin, which left a blank block)
       $$('[data-step]').forEach((li) => {
         const i = +li.dataset.step;
         ScrollTrigger.create({ trigger: li, start: 'top 60%', end: 'bottom 60%',
@@ -653,6 +649,7 @@
       ticking = false;
       const y = window.scrollY, max = document.documentElement.scrollHeight - innerHeight;
       prog.style.transform = `scaleX(${max > 0 ? Math.min(1, y / max) : 0})`;
+      hdr.classList.toggle('hdr-solid', y > 60);
       if (y > lastY && y > 160) hdr.classList.add('hdr-hidden'); else if (y < lastY || y <= 160) hdr.classList.remove('hdr-hidden');
       lastY = y;
     });
