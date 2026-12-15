@@ -5,11 +5,16 @@
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const app = $('#app');
   const IMG = api.IMG;
+  // responsive image attrs: the browser picks the smallest file that fills the slot, so less to decode while scrolling
+  const SRC = (id, widths, sizes) =>
+    `src="${IMG(id, widths[1] || widths[0])}" srcset="${widths.map((w) => `${IMG(id, w)} ${w}w`).join(', ')}" sizes="${sizes}" decoding="async"`;
   const money = (n) => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hasGsap = !!(window.gsap && window.ScrollTrigger);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const animate = hasGsap && !reduced;
+  // hide animated elements until their start state is set, so nothing flashes then jumps
+  if (animate) document.documentElement.classList.add('motion');
   const catLabel = (id) => (api.CATEGORIES.find((c) => c.id === id) || { label: id }).label;
 
   /* ---------------- state ---------------- */
@@ -24,7 +29,7 @@
   if (animate) {
     gsap.registerPlugin(ScrollTrigger);
     if (window.Lenis) {
-      lenis = new Lenis({ lerp: 0.09 });
+      lenis = new Lenis({ lerp: 0.1 });
       lenis.on('scroll', ScrollTrigger.update);
       gsap.ticker.add((t) => lenis.raf(t * 1000));
       gsap.ticker.lagSmoothing(0);
@@ -42,7 +47,7 @@
         <a href="#/product/${p.id}" class="card-link">
           <div class="card-img pack" data-clip>
             ${p.stock === 0 ? '<span class="card-tag mono">Sold out</span>' : low ? `<span class="card-tag mono">Only ${p.stock} left</span>` : ''}
-            <img src="${IMG(p.img, big ? 1400 : 900)}" alt="${esc(p.name)} watch" loading="lazy" data-parallax />
+            <img ${big ? SRC(p.img, [600, 900, 1400], '(max-width: 900px) 100vw, 50vw') : SRC(p.img, [500, 800, 1200], '(max-width: 560px) 100vw, (max-width: 900px) 50vw, 33vw')} alt="${esc(p.name)} watch" loading="lazy" data-parallax />
           </div>
           <div class="card-meta mono"><span>${esc(catLabel(p.category))}</span><span>${p.year || ''}</span><span>${esc(p.size || '')}</span></div>
           <h3 class="h3">${esc(p.name)}</h3>
@@ -56,7 +61,7 @@
   function tile(c) {
     const href = c.id === 'all' ? '#/shop' : '#/shop/' + c.id;
     return `<a href="${href}" class="tile" data-fade>
-      <div class="tile-img" data-clip><img src="${IMG(c.img, 800)}" alt="${esc(c.label)} watches" loading="lazy" /></div>
+      <div class="tile-img" data-clip><img ${SRC(c.img, [400, 700, 1000], '(max-width: 900px) 50vw, 33vw')} alt="${esc(c.label)} watches" loading="lazy" /></div>
       <span class="mono">${esc(c.label)}</span></a>`;
   }
 
@@ -67,7 +72,7 @@
       const lim = products.find((p) => p.id === 'aurum-limited');
       return `
       <section class="hero">
-        <div class="hero-media"><img src="${IMG('1495856458515-0637185db551', 2200)}" alt="" fetchpriority="high" data-hero-img /></div>
+        <div class="hero-media"><img ${SRC('1495856458515-0637185db551', [1200, 1800, 2400], '100vw')} alt="" fetchpriority="high" data-hero-img /></div>
         <div class="hero-inner">
           ${lim ? `<a href="#/product/${lim.id}" class="drop-chip" data-hero-chip>
             <img src="${IMG(lim.img, 200)}" alt="" />
@@ -100,9 +105,9 @@
       <section class="sec">
         <div class="split">
           <div class="split-media" data-split-media>
-            <img src="${IMG('1612817159949-195b6eb9e31a', 1400)}" alt="" />
-            <img src="${IMG('1766595898967-22c61e0be796', 1400)}" alt="" style="opacity:0" />
-            <img src="${IMG('1670177257750-9b47927f68eb', 1400)}" alt="" style="opacity:0" />
+            <img ${SRC('1612817159949-195b6eb9e31a', [800, 1200, 1600], '(max-width: 900px) 100vw, 50vw')} alt="" />
+            <img ${SRC('1766595898967-22c61e0be796', [800, 1200, 1600], '(max-width: 900px) 100vw, 50vw')} alt="" style="opacity:0" />
+            <img ${SRC('1670177257750-9b47927f68eb', [800, 1200, 1600], '(max-width: 900px) 100vw, 50vw')} alt="" style="opacity:0" />
           </div>
           <div class="split-text">
             <h2 class="h2" data-lines>From the bench to your wrist</h2>
@@ -138,7 +143,7 @@
       const pct = Math.max(4, Math.min(100, (p.stock / 60) * 100));
       return `
       <section class="pdp">
-        <div class="pdp-media"><img src="${IMG(p.img, 1800)}" alt="${esc(p.name)} watch" data-pdp-img /></div>
+        <div class="pdp-media"><img ${SRC(p.img, [800, 1200, 1800], '(max-width: 900px) 100vw, 50vw')} alt="${esc(p.name)} watch" data-pdp-img /></div>
         <div class="pdp-info">
           <span class="mono"><a href="#/shop/${p.category}">${esc(catLabel(p.category))}</a> / ${p.year || ''}</span>
           <h1 class="h1" data-lines>${esc(p.name)}</h1>
@@ -240,7 +245,7 @@
     async about() {
       return `
       <section class="page-top"><span class="mono">Our story</span><h1 class="h1" data-lines>Small batches,<br />long lives</h1></section>
-      <div class="wrap"><div class="card-img" data-clip style="aspect-ratio:16/8"><img src="${IMG('1760135480339-6563e23a9248', 2000)}" alt="" data-parallax /></div></div>
+      <div class="wrap"><div class="card-img" data-clip style="aspect-ratio:16/8"><img ${SRC('1760135480339-6563e23a9248', [1000, 1600, 2200], '100vw')} alt="" data-parallax /></div></div>
       <section class="statement"><p data-lines>We started STRATA because good mechanical watches got either too loud or too expensive.</p></section>
       <section class="split" style="padding-bottom:120px">
         <div></div>
@@ -329,8 +334,9 @@
     const heroTitle = $('[data-hero-title]');
     if (heroTitle) {
       const lines = splitLines(heroTitle);
+      gsap.set(heroTitle, { visibility: 'visible' });
       gsap.from(lines, { yPercent: 110, duration: 1.3, ease: 'power4.out', stagger: 0.1, delay: 0.15 });
-      gsap.from('[data-hero-chip]', { autoAlpha: 0, y: 24, duration: 1, ease: 'power3.out', delay: 0.6 });
+      gsap.fromTo('[data-hero-chip]', { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, duration: 1, ease: 'power3.out', delay: 0.6 });
       gsap.fromTo('[data-hero-img]', { scale: 1.12 }, { scale: 1, duration: 2.2, ease: 'power2.out' });
       gsap.to('[data-hero-img]', { yPercent: 18, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
       gsap.to(heroTitle, { yPercent: -30, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
@@ -339,6 +345,7 @@
     // every other [data-lines]: masked line reveal on enter
     $$('[data-lines]').filter((el) => el !== heroTitle).forEach((el) => {
       const lines = splitLines(el);
+      gsap.set(el, { visibility: 'visible' });
       gsap.from(lines, { yPercent: 110, duration: 1.1, ease: 'power4.out', stagger: 0.08,
         scrollTrigger: { trigger: el, start: 'top 88%', once: true } });
     });
@@ -380,7 +387,7 @@
       $$('[data-step]').forEach((li) => {
         const i = +li.dataset.step;
         ScrollTrigger.create({ trigger: li, start: 'top 60%', end: 'bottom 60%',
-          onToggle: (self) => { if (self.isActive) imgs.forEach((im, j) => gsap.to(im, { autoAlpha: j === i ? 1 : 0, duration: 0.8, ease: 'power2.out' })); } });
+          onToggle: (self) => { if (self.isActive) imgs.forEach((im, j) => gsap.to(im, { autoAlpha: j === i ? 1 : 0, duration: 0.8, ease: 'power2.out', overwrite: true })); } });
       });
     }
 
