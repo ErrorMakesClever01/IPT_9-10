@@ -1,8 +1,7 @@
 // STRATA product service. YOUR TASK: connect it to product_db (see ../README.md, "Student guide").
 // Until a route is built it answers 501 in plain text, so the website keeps using its demo data.
 const express = require('express');
-// TODO 1: create src/db.js with a pg Pool that reads DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD,
-//         then load it here:  const db = require('./db');
+const db = require('./db'); // pg Pool to product_db, configured from DB_* environment variables
 
 const app = express();
 app.use(express.json());
@@ -11,8 +10,16 @@ const PORT = Number(process.env.PORT) || 3002;
 const SERVICE = 'product';
 const todo = (res, what) => res.status(501).type('text').send(`${SERVICE} service: TODO ${what}`);
 
-// TODO 2: run "SELECT 1" against the database here and answer 503 if it fails.
-app.get('/health', (req, res) => res.json({ service: SERVICE, status: 'ok', db: 'not connected yet' }));
+// Health: 200 when the database answers SELECT 1, 503 when it can't be reached.
+app.get('/health', async (req, res) => {
+  try {
+    await db.query('SELECT 1');
+    res.json({ service: SERVICE, status: 'ok', db: 'ok' });
+  } catch (err) {
+    console.error('health check: database unreachable:', err.message);
+    res.status(503).json({ service: SERVICE, status: 'error', db: 'down' });
+  }
+});
 
 // TODO 3: GET /api/products -> every row of the products table as JSON (newest year first).
 //         Optional ?category=dive filter. Tip: Postgres returns numeric as a string, convert price with Number().
@@ -32,9 +39,14 @@ app.post('/internal/stock/release', (req, res) => todo(res, 'release stock'));
 
 app.use((req, res) => res.status(404).json({ error: "Not found", path: req.path }));
 
-const server = app.listen(PORT, () => console.log(`${SERVICE} service listening on ${PORT}`));
+// Start listening only when run directly (node src/server.js), not when a test imports the app.
+if (require.main === module) {
+  const server = app.listen(PORT, () => console.log(`${SERVICE} service listening on ${PORT}`));
 
-// Let docker stop the container cleanly.
-for (const sig of ["SIGTERM", "SIGINT"]) {
-  process.on(sig, () => server.close(() => process.exit(0)));
+  // Let docker stop the container cleanly.
+  for (const sig of ["SIGTERM", "SIGINT"]) {
+    process.on(sig, () => server.close(() => db.end().finally(() => process.exit(0))));
+  }
 }
+
+module.exports = app;

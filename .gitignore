@@ -2,3 +2,5 @@
 .env
 *.pem
 node_modules/
+reports/
+coverage/

@@ -1,3 +1,4 @@
+# Only package*.json and src/ are copied into the image; keep everything else out of the build context.
 node_modules
 npm-debug.log
 *.log
@@ -7,3 +8,9 @@ npm-debug.log
 .env.*
 Dockerfile
 .dockerignore
+tests
+eslint.config.js
+reports
+coverage
+README.md
+db

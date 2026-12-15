@@ -18,7 +18,7 @@ expectations in `services/gateway/public/api.js`.
 
 ### Current state of the code (Day 2)
 
-Only `GET /health` returns real JSON today. Every other route is a stub that answers
+Only `GET /health` is built so far: it checks the database with `SELECT 1`. Every other route is a stub that answers
 **501 Not Implemented** with a plain-text body (`product service: TODO <what>`), so the website
 keeps using its demo data. The contract below is the **target** behaviour defined by the TODO
 comments in `server.js`, the service README, and what the frontend and order service expect.
@@ -26,7 +26,7 @@ Each endpoint lists what it returns now and what it must return when done.
 
 | Method | Path | Called by | Returns today |
 |---|---|---|---|
-| GET | `/health` | Docker healthcheck, compose `depends_on` | 200 JSON (no DB check yet) |
+| GET | `/health` | Docker healthcheck, compose `depends_on` | 200 / 503 JSON (built) |
 | GET | `/api/products` | website (through gateway) | 501 text |
 | GET | `/api/products?category=<c>` | website (through gateway) | 501 text |
 | GET | `/api/products/:id` | website (through gateway) | 501 text |
@@ -81,11 +81,7 @@ Liveness and database check. Used by the Dockerfile `HEALTHCHECK`, the compose h
 and the `depends_on: condition: service_healthy` of the gateway and order service.
 
 - Request body: none
-- **Today:** always `200`
-  ```json
-  { "service": "product", "status": "ok", "db": "not connected yet" }
-  ```
-- **Target** (TODO 2: run `SELECT 1`):
+- Runs `SELECT 1` through the pool in `src/db.js` (connection timeout 2 s):
 
 | Status | When | Body |
 |---|---|---|
@@ -231,8 +227,8 @@ Found while reading the code. None of these are decided by the TODO comments, so
 with the team (especially the order service owner) before building.
 
 1. **Everything except `/health` is a 501 stub.** The site runs on demo data until TODO 1 to 5 are built.
-2. **`/health` never reports a DB failure yet.** It always returns 200, so `service_healthy` in
-   compose is true even if `product_db` is down. TODO 2 fixes this; the 503 body shape is not specified anywhere.
+2. ~~`/health` never reports a DB failure.~~ Fixed: it now runs `SELECT 1` and answers 503
+   `{ "service": "product", "status": "error", "db": "down" }` when the database is unreachable.
 3. **No validation of `?category`.** The TODO only says "optional filter". An unknown value would
    just return `[]`. Proposed: return 400 for values outside the five allowed categories.
 4. **`price` comes back from `pg` as a string** (`"640.00"`). Must be converted with `Number()`,
