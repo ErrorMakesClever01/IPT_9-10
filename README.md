@@ -53,14 +53,13 @@ docker-compose.yml   runs everything locally
 
 Still to come: `infra/terraform`, `jenkins-library`, `k8s`, `monitoring` and `docs/`.
 
-## Current state
+## Current state (your starting point)
 
-- **Gateway:** the website is finished. nginx serves it and forwards `/api/...` to the services.
-- **Product:** working. `GET /api/products` and `GET /api/products/:id` read from `product_db`, which is created
-  and filled with the 8 starting watches the first time it starts (see `services/product/README.md`).
-- **User, order:** working. Sign up stores users (bcrypt-hashed passwords) in `user_db`; orders check the user and stock, then go into `order_db`.
-- Until a service answers, the website uses its built-in demo data for that part (accounts and orders for now).
-  When a service answers on `/api`, the site switches to **API live** by itself.
+- **Gateway:** the website is finished. You write its Dockerfile (see `services/gateway/README.md`).
+- **User, product, order:** the API routes are TODO stubs that answer 501, so the website uses its demo data.
+  Each owner writes the Dockerfile, connects the service to its database and builds the routes.
+  **Start with the Student guide in your service's README.**
+- The database tables are created automatically by `db/init` scripts the first time each database starts.
 
 ## Branches and workflow
 
@@ -98,7 +97,7 @@ Port 8080 on the laptop is left free for Jenkins. The databases are only reachab
 
 ## Run it locally
 
-You need Docker Desktop.
+You need Docker Desktop, and the four Dockerfiles (see above).
 
 ```bash
 cp .env.example .env          # then set your own passwords in .env
@@ -144,10 +143,10 @@ The website calls these through the gateway. `services/gateway/public/api.js` ha
 
 Every service also has `GET /health`.
 
-## Docker images
+## Docker images (your task)
 
-Every image uses a multi-stage build and runs as a non-root user. The Node.js services use `node:22-alpine` and run
-as `node`. The gateway uses `nginx-unprivileged`, checks its config while building, and runs as `nginx`.
+Every service needs its own Dockerfile: multi-stage, running as a non-root user, with a HEALTHCHECK.
+Until they exist, `docker compose up --build` fails. Hints are in each service's README.
 
 ## Notes
 
