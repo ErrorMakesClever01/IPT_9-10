@@ -14,12 +14,13 @@
 </head>
 <body>
   <a class="skip" href="#app">Skip to content</a>
+  <div class="progress" id="progress" aria-hidden="true"></div>
 
   <header class="hdr" id="hdr">
     <a href="#/" class="hdr-logo" aria-label="STRATA home"><span>STRA</span><span>TA</span></a>
     <button class="hdr-burger" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="menu"><i></i><i></i></button>
     <div class="hdr-icons">
-      <a href="#/shop" aria-label="Search the shop">
+      <a href="#/shop" id="searchLink" aria-label="Search the shop">
         <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
       </a>
       <a href="#/login" id="accountLink" aria-label="Account">
@@ -85,16 +86,24 @@
 
   <aside class="bag" id="bag" aria-hidden="true" aria-label="Your bag">
     <div class="bag-head">
-      <h2 class="mono">Your bag</h2>
+      <h2 class="mono" id="bagTitle">Your bag</h2>
       <button id="bagClose" class="mono" aria-label="Close bag">Close ✕</button>
     </div>
-    <div class="bag-items" id="bagItems"></div>
+    <div class="bag-items" id="bagItems" data-lenis-prevent></div>
     <div class="bag-foot">
       <div class="bag-row mono"><span>Subtotal</span><strong id="bagTotal">$0.00</strong></div>
       <a href="#/checkout" class="btn-solid" id="bagCheckout">Checkout</a>
+      <p class="mono muted bag-note">Free shipping · 30-day returns · 5-year warranty</p>
     </div>
   </aside>
   <div class="scrim" id="scrim"></div>
+
+  <div class="qv" id="qv" aria-hidden="true">
+    <div class="qv-panel" role="dialog" aria-modal="true" aria-labelledby="qvTitle" data-lenis-prevent>
+      <button class="qv-close mono" id="qvClose" aria-label="Close quick view">Close ✕</button>
+      <div class="qv-body" id="qvBody"></div>
+    </div>
+  </div>
 
   <div class="wipe" id="wipe" aria-hidden="true"><span>STRATA</span></div>
   <div class="toast mono" id="toast" role="status" aria-live="polite"></div>

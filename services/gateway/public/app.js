@@ -38,6 +38,31 @@
   const scrollTop = () => { window.scrollTo(0, 0); lenis?.scrollTo(0, { immediate: true, force: true }); };
 
   /* ---------------- shared bits ---------------- */
+  // fade images in once decoded, with a shimmer on their frame while they load
+  function watchImgs(root) {
+    $$('img', root).forEach((img) => {
+      if (img.complete && img.naturalWidth) return;
+      img.classList.add('js-fade'); img.parentElement.classList.add('is-loading');
+      const done = () => { img.classList.add('is-loaded'); img.parentElement.classList.remove('is-loading'); };
+      img.addEventListener('load', done, { once: true }); img.addEventListener('error', done, { once: true });
+    });
+  }
+
+  // shop search + sort, kept while moving between categories
+  const shopState = { q: '', sort: 'featured' };
+  const SORTS = [['featured', 'Featured'], ['price-asc', 'Price: low to high'], ['price-desc', 'Price: high to low'], ['newest', 'Newest'], ['name', 'Name A–Z']];
+  function shopFilter(base) {
+    const q = shopState.q.trim().toLowerCase();
+    let list = q ? base.filter((p) => [p.name, p.tagline, catLabel(p.category), p.movement, p.size].join(' ').toLowerCase().includes(q)) : [...base];
+    const by = { 'price-asc': (a, b) => a.price - b.price, 'price-desc': (a, b) => b.price - a.price,
+      newest: (a, b) => (b.year || 0) - (a.year || 0), name: (a, b) => a.name.localeCompare(b.name) }[shopState.sort];
+    if (by) list.sort(by);
+    return list;
+  }
+  const countLabel = (n) => `${n} watch${n === 1 ? '' : 'es'}`;
+  const gridHtml = (list) => list.map((p) => card(p)).join('') ||
+    `<div class="shop-empty"><p class="lede muted">No watches match “${esc(shopState.q)}”.</p><button class="btn-arrow" id="shopReset"><span>Clear search</span><i aria-hidden="true">→</i></button></div>`;
+
   const btnArrow = (href, label) => `<a href="${href}" class="btn-arrow"><span>${label}</span><i aria-hidden="true">→</i></a>`;
 
   function card(p, { big = false } = {}) {
@@ -52,6 +77,7 @@
           <div class="card-meta mono"><span>${esc(catLabel(p.category))}</span><span>${p.year || ''}</span><span>${esc(p.size || '')}</span></div>
           <h3 class="h3">${esc(p.name)}</h3>
         </a>
+        <button class="qv-btn mono" data-qv="${p.id}" aria-label="Quick view: ${esc(p.name)}">Quick view</button>
         <div class="price-row"><span class="mono">${money(p.price)}</span>
           ${p.stock > 0 ? `<button class="add-btn mono" data-add="${p.id}">Add to bag</button>` : '<span class="mono muted">Sold out</span>'}
         </div>
@@ -124,16 +150,28 @@
     },
 
     async shop(cat) {
-      const list = cat ? products.filter((p) => p.category === cat) : products;
+      const list = shopFilter(cat ? products.filter((p) => p.category === cat) : products);
       const chips = [{ id: '', label: 'All' }, ...api.CATEGORIES.filter((c) => c.id !== 'all')]
         .map((c) => `<a href="#/shop${c.id ? '/' + c.id : ''}" aria-current="${(cat || '') === c.id}" class="mono">${c.label}</a>`).join('');
       return `
       <section class="page-top">
-        <span class="mono">${list.length} watches</span>
+        <span class="mono" id="shopCount" aria-live="polite">${countLabel(list.length)}</span>
         <h1 class="h1" data-lines>${cat ? esc(catLabel(cat)) : 'All watches'}</h1>
-        <nav class="filters" aria-label="Filter by type">${chips}</nav>
+        <div class="shop-bar">
+          <nav class="filters" aria-label="Filter by type">${chips}</nav>
+          <div class="shop-tools">
+            <label class="search">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+              <input id="shopSearch" type="search" placeholder="Search watches" value="${esc(shopState.q)}" aria-label="Search watches" autocomplete="off" />
+              <kbd class="mono" aria-hidden="true">/</kbd>
+            </label>
+            <label class="sort mono"><span>Sort</span>
+              <select id="shopSort" aria-label="Sort watches">${SORTS.map(([v, l]) => `<option value="${v}" ${shopState.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+            </label>
+          </div>
+        </div>
       </section>
-      <div class="grid-2 grid-shop">${list.map((p) => card(p)).join('') || '<p class="muted">Nothing here yet.</p>'}</div>
+      <div class="grid-2 grid-shop" id="shopGrid" data-cat="${esc(cat || '')}">${gridHtml(list)}</div>
       <div style="height:140px"></div>`;
     },
 
@@ -285,7 +323,7 @@
   const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
   async function navigate() {
     const my = ++navId;
-    closeMenu(); closeBag();
+    closeMenu(); closeBag(); closeQV(false);
     const wipe = $('#wipe');
     // wipe in; the timeout stops it hanging when the tab is in the background (no animation frames)
     if (animate && !first) await within(gsap.fromTo(wipe, { yPercent: 100 }, { yPercent: 0, duration: 0.55, ease: 'power3.inOut' }).then(), 700);
@@ -294,6 +332,7 @@
     if (html === null) { if (animate) gsap.set(wipe, { yPercent: 100 }); return; } // view redirected
     if (hasGsap) ScrollTrigger.getAll().forEach((t) => t.kill());
     app.innerHTML = html;
+    watchImgs(app);
     document.title = 'STRATA · ' + (app.querySelector('h1')?.textContent.trim() || 'Watches');
     scrollTop();
     bindView();
@@ -408,7 +447,43 @@
     $$('[data-q]').forEach((b) => b.addEventListener('click', () => {
       qtyOut.textContent = Math.max(1, Math.min(9, +qtyOut.textContent + +b.dataset.q));
     }));
-    $$('[data-add-qty]').forEach((b) => b.addEventListener('click', () => addToCart(b.dataset.addQty, +qtyOut.textContent)));
+    $$('[data-add-qty]').forEach((b) => b.addEventListener('click', () => addToCart(b.dataset.addQty, +qtyOut.textContent, b)));
+
+    // shop: live search + sort without leaving the page
+    const grid = $('#shopGrid');
+    if (grid) {
+      const base = () => (grid.dataset.cat ? products.filter((p) => p.category === grid.dataset.cat) : products);
+      const redraw = () => {
+        const list = shopFilter(base());
+        grid.innerHTML = gridHtml(list);
+        $('#shopCount').textContent = countLabel(list.length);
+        watchImgs(grid);
+        if (animate) {
+          gsap.fromTo($$('.card, .shop-empty', grid), { autoAlpha: 0, y: 24 },
+            { autoAlpha: 1, y: 0, duration: 0.6, ease: 'power3.out', stagger: 0.04, overwrite: true });
+          ScrollTrigger.refresh();
+        }
+      };
+      let t;
+      $('#shopSearch').addEventListener('input', (e) => { shopState.q = e.target.value; clearTimeout(t); t = setTimeout(redraw, 140); });
+      $('#shopSort').addEventListener('change', (e) => { shopState.sort = e.target.value; redraw(); });
+      grid.addEventListener('click', (e) => { if (e.target.closest('#shopReset')) { shopState.q = ''; $('#shopSearch').value = ''; redraw(); $('#shopSearch').focus(); } });
+      if (focusSearch) { focusSearch = false; $('#shopSearch').focus({ preventScroll: true }); }
+    }
+
+    // product page: hover to zoom into the watch (mouse only)
+    const media = $('.pdp-media'), pimg = $('[data-pdp-img]');
+    if (media && pimg && hasGsap && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      media.classList.add('zoomable');
+      const clamp = (v) => Math.max(0, Math.min(100, v));
+      media.addEventListener('pointerenter', () => gsap.to(pimg, { scale: 1.9, duration: 0.6, ease: 'power3.out', overwrite: 'auto' }));
+      media.addEventListener('pointermove', (e) => {
+        const r = media.getBoundingClientRect();
+        const x = clamp((((e.clientX - r.left) / r.width) - 0.08) / 0.84 * 100), y = clamp((((e.clientY - r.top) / r.height) - 0.1) / 0.8 * 100);
+        gsap.set(pimg, { transformOrigin: `${x}% ${y}%` });
+      });
+      media.addEventListener('pointerleave', () => gsap.to(pimg, { scale: 1, duration: 0.6, ease: 'power3.out', overwrite: 'auto' }));
+    }
 
     $$('.tabs [data-mode]').forEach((b) => b.addEventListener('click', () => {
       const { params } = parse(); params.set('mode', b.dataset.mode);
@@ -455,30 +530,42 @@
   function cartLines() {
     return cart.map((c) => ({ ...c, p: products.find((p) => p.id === c.id) })).filter((l) => l.p);
   }
-  function addToCart(id, qty = 1) {
+  function addToCart(id, qty = 1, btn = null) {
     const p = products.find((x) => x.id === id);
     if (!p) return;
     const line = cart.find((c) => c.id === id);
     const want = (line ? line.qty : 0) + qty;
     if (want > p.stock) return toast(`Only ${p.stock} left in stock`);
     line ? (line.qty = want) : cart.push({ id, qty });
-    saveCart(); openBag();
+    saveCart(); bumpCount();
+    if (btn) flashAdded(btn);
+    // quick add from a card: stay on the page, offer the bag in a toast
+    if (btn && btn.matches('[data-add]')) toast(`${p.name} added to your bag`, 'View bag', openBag);
+    else { closeQV(false); openBag(); }
+  }
+  function bumpCount() { const c = $('#cartCount'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
+  function flashAdded(btn) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.classList.add('is-added'); btn.textContent = 'Added ✓';
+    clearTimeout(btn._t); btn._t = setTimeout(() => { btn.classList.remove('is-added'); btn.textContent = btn.dataset.label; }, 1500);
   }
   function renderBag() {
     const lines = cartLines();
     const count = lines.reduce((s, l) => s + l.qty, 0);
     $('#cartCount').textContent = count;
+    $('#bagTitle').textContent = count ? `Your bag (${count})` : 'Your bag';
     $('#bagTotal').textContent = money(lines.reduce((s, l) => s + l.qty * l.p.price, 0));
     $('#bagCheckout').toggleAttribute('hidden', !lines.length);
     $('#bagItems').innerHTML = lines.length ? lines.map((l) => `
       <div class="bag-item">
         <img src="${IMG(l.p.img, 200)}" alt="" />
-        <div><div class="name">${esc(l.p.name)}</div><div class="mono muted">${esc(l.p.size)} · ${money(l.p.price)}</div>
+        <div><div class="name">${esc(l.p.name)}</div><div class="mono muted">${esc(l.p.size)} · ${money(l.p.price)}${l.qty > 1 ? ` · ${money(l.qty * l.p.price)}` : ''}</div>
           <div class="ctrl mono"><button data-dec="${l.id}" aria-label="One less">−</button><span>${l.qty}</span><button data-inc="${l.id}" aria-label="One more">+</button></div></div>
         <button class="mono muted" data-rm="${l.id}">Remove</button>
-      </div>`).join('') : '<p class="bag-empty">Your bag is empty.</p>';
+      </div>`).join('') : `<div class="bag-empty"><p>Your bag is empty.</p>${btnArrow('#/shop', 'Shop watches')}</div>`;
   }
   $('#bagItems').addEventListener('click', (e) => {
+    if (e.target.closest('a')) return closeBag();
     const t = e.target.closest('button'); if (!t) return;
     const id = t.dataset.inc || t.dataset.dec || t.dataset.rm;
     const line = cart.find((c) => c.id === id); if (!line) return;
@@ -488,7 +575,50 @@
     saveCart();
   });
   const openBag = () => { document.body.classList.add('bag-open'); $('#bag').setAttribute('aria-hidden', 'false'); lenis?.stop(); };
-  const closeBag = () => { document.body.classList.remove('bag-open'); $('#bag').setAttribute('aria-hidden', 'true'); if (!document.body.classList.contains('menu-open')) lenis?.start(); };
+  const closeBag = () => { document.body.classList.remove('bag-open'); $('#bag').setAttribute('aria-hidden', 'true'); if (!document.body.classList.contains('menu-open') && !document.body.classList.contains('qv-open')) lenis?.start(); };
+
+  /* ---------------- quick view ---------------- */
+  const qv = $('#qv');
+  let qvReturn = null;
+  function openQV(id) {
+    const p = products.find((x) => x.id === id); if (!p) return;
+    qvReturn = document.activeElement;
+    $('#qvBody').innerHTML = `
+      <div class="qv-media"><img ${SRC(p.img, [500, 800, 1200], '(max-width: 760px) 100vw, 480px')} alt="${esc(p.name)} watch" /></div>
+      <div class="qv-info">
+        <span class="mono muted">${esc(catLabel(p.category))} / ${p.year || ''}</span>
+        <h2 class="h2" id="qvTitle">${esc(p.name)}</h2>
+        <p class="qv-price">${money(p.price)}</p>
+        <p class="muted">${esc(p.tagline)}</p>
+        <dl class="qv-specs">
+          <div><dt class="mono muted">Case</dt><dd>${esc(p.size)}</dd></div>
+          <div><dt class="mono muted">Water</dt><dd>${esc(p.water || '')}</dd></div>
+          <div><dt class="mono muted">Movement</dt><dd>${esc(p.movement || '')}</dd></div>
+          <div><dt class="mono muted">Stock</dt><dd>${p.stock > 0 ? (p.stock <= 10 ? `Only ${p.stock} left` : 'In stock') : 'Sold out'}</dd></div>
+        </dl>
+        <div class="buy-row">
+          <div class="qty"><button data-qvq="-1" aria-label="Less">−</button><output id="qvQty">1</output><button data-qvq="1" aria-label="More">+</button></div>
+          <button class="btn-solid" data-qv-add="${p.id}" ${p.stock === 0 ? 'disabled' : ''}>${p.stock === 0 ? 'Sold out' : 'Add to bag'}</button>
+        </div>
+        <a href="#/product/${p.id}" class="qv-more mono">View full details →</a>
+      </div>`;
+    watchImgs($('#qvBody'));
+    document.body.classList.add('qv-open'); qv.setAttribute('aria-hidden', 'false'); lenis?.stop();
+    $('#qvClose').focus({ preventScroll: true });
+  }
+  function closeQV(restoreFocus = true) {
+    if (!document.body.classList.contains('qv-open')) return;
+    document.body.classList.remove('qv-open'); qv.setAttribute('aria-hidden', 'true');
+    if (!document.body.classList.contains('bag-open') && !document.body.classList.contains('menu-open')) lenis?.start();
+    if (restoreFocus) qvReturn?.focus?.({ preventScroll: true });
+  }
+  qv.addEventListener('click', (e) => {
+    if (e.target === qv || e.target.closest('#qvClose')) return closeQV();
+    const q = e.target.closest('[data-qvq]');
+    if (q) { const o = $('#qvQty'); o.textContent = Math.max(1, Math.min(9, +o.textContent + +q.dataset.qvq)); return; }
+    const a = e.target.closest('[data-qv-add]');
+    if (a) addToCart(a.dataset.qvAdd, +$('#qvQty').textContent, a);
+  });
   $('#cartBtn').addEventListener('click', openBag);
   $('#bagClose').addEventListener('click', closeBag);
   $('#scrim').addEventListener('click', closeBag);
@@ -497,14 +627,51 @@
   const openMenu = () => { document.body.classList.add('menu-open'); $('#menuBtn').setAttribute('aria-expanded', 'true'); $('#menu').setAttribute('aria-hidden', 'false'); lenis?.stop(); };
   function closeMenu() { document.body.classList.remove('menu-open'); $('#menuBtn').setAttribute('aria-expanded', 'false'); $('#menu').setAttribute('aria-hidden', 'true'); lenis?.start(); }
   $('#menuBtn').addEventListener('click', () => (document.body.classList.contains('menu-open') ? closeMenu() : openMenu()));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMenu(); closeBag(); } });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { closeQV(); closeMenu(); closeBag(); }
+    // "/" jumps to the shop search
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+    if (e.key === '/' && !typing && $('#shopSearch')) { e.preventDefault(); $('#shopSearch').focus({ preventScroll: true }); }
+  });
+
+  // header search icon: open the shop with the search box focused
+  let focusSearch = false;
+  $('#searchLink').addEventListener('click', (e) => {
+    if ($('#shopSearch')) { e.preventDefault(); $('#shopSearch').focus({ preventScroll: true }); return; }
+    focusSearch = true;
+  });
+
+  // header slides away while scrolling down, comes back on the way up; thin progress bar on top
+  const hdr = $('#hdr'), prog = $('#progress');
+  let lastY = 0, ticking = false;
+  window.addEventListener('scroll', () => {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      const y = window.scrollY, max = document.documentElement.scrollHeight - innerHeight;
+      prog.style.transform = `scaleX(${max > 0 ? Math.min(1, y / max) : 0})`;
+      if (y > lastY && y > 160) hdr.classList.add('hdr-hidden'); else if (y < lastY || y <= 160) hdr.classList.remove('hdr-hidden');
+      lastY = y;
+    });
+  }, { passive: true });
 
   /* ---------------- misc ---------------- */
   // "Add to bag" on cards (delegated, works for every view)
-  app.addEventListener('click', (e) => { const b = e.target.closest('[data-add]'); if (b) { e.preventDefault(); addToCart(b.dataset.add); } });
+  app.addEventListener('click', (e) => {
+    const q = e.target.closest('[data-qv]'); if (q) { e.preventDefault(); return openQV(q.dataset.qv); }
+    const b = e.target.closest('[data-add]'); if (b) { e.preventDefault(); addToCart(b.dataset.add, 1, b); }
+  });
 
   let toastT;
-  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
+  function toast(msg, actionLabel, action) {
+    const t = $('#toast'); t.textContent = msg;
+    if (actionLabel) {
+      const b = document.createElement('button'); b.className = 'toast-act'; b.textContent = actionLabel;
+      b.addEventListener('click', () => { t.classList.remove('show'); action(); });
+      t.append(b);
+    }
+    t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), actionLabel ? 4000 : 2600);
+  }
 
   function updateAccount() { $('#accountLink').setAttribute('aria-label', user ? `Account (${user.name})` : 'Log in'); }
 
