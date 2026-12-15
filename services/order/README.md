@@ -2,7 +2,7 @@
 
 Owner: Member 4. Node.js 22 + Express, own PostgreSQL database (`order_db`).
 
-Starter only: it answers `GET /health` and returns 501 for everything else.
+Working: data is stored in its database, with tables created by `db/init` the first time the database starts.
 
 ## Planned API (called by the frontend through the gateway)
 

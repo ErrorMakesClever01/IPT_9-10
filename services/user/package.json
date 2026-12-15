@@ -7,8 +7,12 @@
   "scripts": {
     "start": "node src/server.js"
   },
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
-    "express": "^4.21.2"
+    "bcryptjs": "^3.0.3",
+    "express": "^4.21.2",
+    "pg": "^8.23.1"
   }
 }
