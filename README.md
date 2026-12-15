@@ -56,9 +56,11 @@ Still to come: `infra/terraform`, `jenkins-library`, `k8s`, `monitoring` and `do
 ## Current state
 
 - **Gateway:** the website is finished. nginx serves it and forwards `/api/...` to the services.
-- **User, product, order:** starters. `GET /health` works, and every other route returns `501 not implemented yet`.
+- **Product:** working. `GET /api/products` and `GET /api/products/:id` read from `product_db`, which is created
+  and filled with the 8 starting watches the first time it starts (see `services/product/README.md`).
+- **User, order:** starters. `GET /health` works, and every other route returns `501 not implemented yet`.
   They receive their database settings but don't use the database yet.
-- Until the services answer, the website uses built-in demo data (footer: **Demo data (API offline)**).
+- Until a service answers, the website uses its built-in demo data for that part (accounts and orders for now).
   When a service answers on `/api`, the site switches to **API live** by itself.
 
 ## Branches and workflow
