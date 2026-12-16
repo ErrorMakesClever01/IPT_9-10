@@ -1,17 +1,9 @@
-# STRATA local stack: gateway + 3 services, each service with its own PostgreSQL.
+# STRATA local stack: gateway + 3 services, all sharing ONE PostgreSQL database (strata_db).
 # Setup:  cp .env.example .env   then   docker compose up --build
 # Site:   http://localhost:${GATEWAY_PORT:-8088}
-# DBs from your laptop: user_db on 5433, product_db on 5434, order_db on 5435 (localhost only)
-# Each service gets only its own DB login; db/init creates it on first start.
-
-x-db: &db
-  image: postgres:16-alpine
-  restart: unless-stopped
-  healthcheck:
-    test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
-    interval: 5s
-    timeout: 3s
-    retries: 10
+# DB from your laptop: strata_db on localhost:5433 (localhost only)
+# Each service gets only its own DB login and its own schema inside strata_db;
+# db/init creates them on first start.
 
 services:
   gateway:
@@ -38,13 +30,13 @@ services:
       retries: 5
     environment:
       PORT: 3001
-      DB_HOST: user-db
+      DB_HOST: db
       DB_PORT: 5432
-      DB_NAME: user_db
+      DB_NAME: strata_db
       DB_USER: ${USER_DB_USER}
       DB_PASSWORD: ${USER_DB_PASSWORD}
     depends_on:
-      user-db: { condition: service_healthy }
+      db: { condition: service_healthy }
     restart: unless-stopped
 
   product:
@@ -56,13 +48,13 @@ services:
       retries: 5
     environment:
       PORT: 3002
-      DB_HOST: product-db
+      DB_HOST: db
       DB_PORT: 5432
-      DB_NAME: product_db
+      DB_NAME: strata_db
       DB_USER: ${PRODUCT_DB_USER}
       DB_PASSWORD: ${PRODUCT_DB_PASSWORD}
     depends_on:
-      product-db: { condition: service_healthy }
+      db: { condition: service_healthy }
     restart: unless-stopped
 
   order:
@@ -74,68 +66,52 @@ services:
       retries: 5
     environment:
       PORT: 3003
-      DB_HOST: order-db
+      DB_HOST: db
       DB_PORT: 5432
-      DB_NAME: order_db
+      DB_NAME: strata_db
       DB_USER: ${ORDER_DB_USER}
       DB_PASSWORD: ${ORDER_DB_PASSWORD}
       USER_SERVICE_URL: http://user:3001
       PRODUCT_SERVICE_URL: http://product:3002
     depends_on:
-      order-db: { condition: service_healthy }
+      db: { condition: service_healthy }
       user: { condition: service_healthy }
       product: { condition: service_healthy }
     restart: unless-stopped
 
-  user-db:
-    <<: *db
+  # One shared PostgreSQL for every service. Inside strata_db each service has its own
+  # login and its own schema (user_svc, product_svc, order_svc), so no service can read
+  # another service's tables.
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     environment:
-      POSTGRES_DB: user_db
+      POSTGRES_DB: strata_db
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${USER_DB_ADMIN_PASSWORD}
-      APP_DB_USER: ${USER_DB_USER}
-      APP_DB_PASSWORD: ${USER_DB_PASSWORD}
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD}
+      USER_DB_USER: ${USER_DB_USER}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD}
+      PRODUCT_DB_USER: ${PRODUCT_DB_USER}
+      PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD}
+      ORDER_DB_USER: ${ORDER_DB_USER}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD}
     ports: ["127.0.0.1:5433:5432"]
     volumes:
-      - user-db-data:/var/lib/postgresql/data
-      - ./db/init/01-app-user.sh:/docker-entrypoint-initdb.d/01-app-user.sh:ro
-      # users table(s), created on first start
+      - db-data:/var/lib/postgresql/data
+      # 01: the three service logins and their schemas
+      - ./db/init/01-app-users.sh:/docker-entrypoint-initdb.d/01-app-users.sh:ro
+      # 02-04: each service's tables (and the starting catalogue), created on first start
       - ./services/user/db/init/02-users.sh:/docker-entrypoint-initdb.d/02-users.sh:ro
       - ./services/user/db/init/users.sql:/seed/users.sql:ro
-
-  product-db:
-    <<: *db
-    environment:
-      POSTGRES_DB: product_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${PRODUCT_DB_ADMIN_PASSWORD}
-      APP_DB_USER: ${PRODUCT_DB_USER}
-      APP_DB_PASSWORD: ${PRODUCT_DB_PASSWORD}
-    ports: ["127.0.0.1:5434:5432"]
-    volumes:
-      - product-db-data:/var/lib/postgresql/data
-      - ./db/init/01-app-user.sh:/docker-entrypoint-initdb.d/01-app-user.sh:ro
-      # product table + starting catalogue, created on first start
-      - ./services/product/db/init/02-products.sh:/docker-entrypoint-initdb.d/02-products.sh:ro
+      - ./services/product/db/init/03-products.sh:/docker-entrypoint-initdb.d/03-products.sh:ro
       - ./services/product/db/init/products.sql:/seed/products.sql:ro
-
-  order-db:
-    <<: *db
-    environment:
-      POSTGRES_DB: order_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${ORDER_DB_ADMIN_PASSWORD}
-      APP_DB_USER: ${ORDER_DB_USER}
-      APP_DB_PASSWORD: ${ORDER_DB_PASSWORD}
-    ports: ["127.0.0.1:5435:5432"]
-    volumes:
-      - order-db-data:/var/lib/postgresql/data
-      - ./db/init/01-app-user.sh:/docker-entrypoint-initdb.d/01-app-user.sh:ro
-      # orders table(s), created on first start
-      - ./services/order/db/init/02-orders.sh:/docker-entrypoint-initdb.d/02-orders.sh:ro
+      - ./services/order/db/init/04-orders.sh:/docker-entrypoint-initdb.d/04-orders.sh:ro
       - ./services/order/db/init/orders.sql:/seed/orders.sql:ro
 
 volumes:
-  user-db-data:
-  product-db-data:
-  order-db-data:
+  db-data:

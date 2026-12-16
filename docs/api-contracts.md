@@ -16,20 +16,20 @@ expectations in `services/gateway/public/api.js`.
 | Reached from the browser via | gateway nginx: `location /api/products` -> `http://product:3002` |
 | Reached by other services via | order service: `PRODUCT_SERVICE_URL` (default `http://product:3002`) |
 
-### Current state of the code (Day 2)
+### Current state of the code (Day 3)
 
-Only `GET /health` is built so far: it checks the database with `SELECT 1`. Every other route is a stub that answers
-**501 Not Implemented** with a plain-text body (`product service: TODO <what>`), so the website
-keeps using its demo data. The contract below is the **target** behaviour defined by the TODO
+`GET /health`, `GET /api/products` and `GET /api/products/:id` are built (TODO 3 and 4, Day 3).
+The two `/internal/stock/*` routes are still stubs that answer
+**501 Not Implemented** with a plain-text body (`product service: TODO <what>`). The contract below is the **target** behaviour defined by the TODO
 comments in `server.js`, the service README, and what the frontend and order service expect.
 Each endpoint lists what it returns now and what it must return when done.
 
 | Method | Path | Called by | Returns today |
 |---|---|---|---|
 | GET | `/health` | Docker healthcheck, compose `depends_on` | 200 / 503 JSON (built) |
-| GET | `/api/products` | website (through gateway) | 501 text |
-| GET | `/api/products?category=<c>` | website (through gateway) | 501 text |
-| GET | `/api/products/:id` | website (through gateway) | 501 text |
+| GET | `/api/products` | website (through gateway) | 200 / 500 JSON (built) |
+| GET | `/api/products?category=<c>` | website (through gateway) | 200 / 400 / 500 JSON (built) |
+| GET | `/api/products/:id` | website (through gateway) | 200 / 404 / 500 JSON (built) |
 | POST | `/internal/stock/reserve` | order service only | 501 text |
 | POST | `/internal/stock/release` | order service only | 501 text |
 | any | anything else | | 404 JSON |
@@ -97,13 +97,14 @@ List the catalogue, newest `year` first.
 - Query parameters:
   - `category` (optional): `dive`, `chrono`, `dress`, `field` or `limited`
 - Request body: none
-- **Today:** `501`, `text/plain`, `product service: TODO list products`
-- **Target** (TODO 3):
+- **Built** (TODO 3, Day 3). SQL: `SELECT <columns> FROM products [WHERE category = $1] ORDER BY year DESC NULLS LAST, name`.
+  `products` is unqualified: the `product_svc` login's `search_path` is `product_svc`, so it resolves to `product_svc.products`.
+  `price` is converted with `Number()` before sending.
 
 | Status | When | Body |
 |---|---|---|
 | 200 | always (empty array if nothing matches) | `Product[]` |
-| 400 | `category` is not one of the five values (see gaps) | `{ "error": "Unknown category" }` |
+| 400 | `category` is not one of the five values (checked before any query) | `{ "error": "Unknown category" }` |
 | 500 | database error | `{ "error": "Internal error" }` |
 
 Example: `GET /api/products?category=dress`
@@ -131,8 +132,7 @@ One product by its slug.
 
 - Path parameter: `id` (string, e.g. `abyss-300`). Query with `WHERE id = $1`, never string concatenation.
 - Request body: none
-- **Today:** `501`, `text/plain`, `product service: TODO get one product`
-- **Target** (TODO 4):
+- **Built** (TODO 4, Day 3). SQL: `SELECT <columns> FROM products WHERE id = $1`.
 
 | Status | When | Body |
 |---|---|---|
@@ -226,13 +226,11 @@ Any other method or path: `404`
 Found while reading the code. None of these are decided by the TODO comments, so agree them
 with the team (especially the order service owner) before building.
 
-1. **Everything except `/health` is a 501 stub.** The site runs on demo data until TODO 1 to 5 are built.
+1. **The stock routes are still 501 stubs** (TODO 5). The product read routes were built on Day 3.
 2. ~~`/health` never reports a DB failure.~~ Fixed: it now runs `SELECT 1` and answers 503
    `{ "service": "product", "status": "error", "db": "down" }` when the database is unreachable.
-3. **No validation of `?category`.** The TODO only says "optional filter". An unknown value would
-   just return `[]`. Proposed: return 400 for values outside the five allowed categories.
-4. **`price` comes back from `pg` as a string** (`"640.00"`). Must be converted with `Number()`,
-   or the website's sorting and totals break.
+3. ~~No validation of `?category`.~~ Fixed (Day 3): values outside the five allowed categories return 400 `{ "error": "Unknown category" }`.
+4. ~~`price` comes back from `pg` as a string~~ (`"640.00"`). Handled (Day 3): the read routes convert it with `Number()`.
 5. **Reserve/release have no input validation specified.** Nothing says what happens when `items`
    is missing or empty, `qty` is 0, negative or not an integer, or a `productId` is repeated.
    Proposed: 400 for a missing/empty `items` array or any `qty` that is not a positive integer.
@@ -245,7 +243,7 @@ with the team (especially the order service owner) before building.
    Anything on the Docker network can call it. Acceptable for this project, but worth noting.
 9. **Malformed JSON bodies** are rejected by `express.json()` with Express's default HTML 400 page,
    not a JSON error. Add an error handler if JSON errors are wanted everywhere.
-10. **No 500 handler.** A thrown DB error in an async route would currently crash or hang the request;
-    each route needs `try/catch` (or an error middleware) to return `{ "error": "Internal error" }`.
+10. **No 500 handler.** Partly handled (Day 3): the two product read routes use `try/catch` and return
+    500 `{ "error": "Internal error" }`. The stock routes will need the same when they are built.
 11. **Node version mismatch.** `package.json` says `"node": ">=22"` and the README asks for
     `node:22-alpine`, but the committed `Dockerfile` uses `node:20-alpine`.
