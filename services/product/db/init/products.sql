@@ -1,5 +1,5 @@
--- product_db: products table and the starting catalogue (the 8 STRATA watches).
--- Runs once, automatically, the first time product_db is created (see 02-products.sh).
+-- strata_db, product service schema: products table and the starting catalogue (the 8 STRATA watches).
+-- Runs once, automatically, the first time strata_db is created (see 03-products.sh).
 -- Column names match what the website expects (services/gateway/public/api.js).
 
 CREATE TABLE products (

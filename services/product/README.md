@@ -1,6 +1,6 @@
 # product service
 
-Owner: Vijay. Node.js 22 + Express, serves the watch catalogue from its own PostgreSQL database (`product_db`).
+Owner: Vijay. Node.js 22 + Express, serves the watch catalogue from its its own schema (`product_svc`) in the shared PostgreSQL database (`strata_db`).
 
 Your task: build the database code. The routes in `src/server.js` answer 501 until you do (see the Student guide below).
 
@@ -26,15 +26,15 @@ A product looks like this (the same shape as the demo data in `services/gateway/
 
 ```
 src/server.js            the API routes (TODOs for you)
-src/db.js                YOU create it: connection pool to product_db
+src/db.js                YOU create it: connection pool to strata_db
 db/init/products.sql     creates the products table and loads the 8 starting watches
-db/init/02-products.sh   runs products.sql as product_svc when product_db is first created
+db/init/03-products.sh   runs products.sql as product_svc when strata_db is first created
 ```
 
 ## Database
 
-The table and starting data are created automatically **only the first time** `product_db` starts with an empty
-volume. To start over with a fresh catalogue (this deletes all data in all three databases):
+The table and starting data are created automatically **only the first time** `strata_db` starts with an empty
+volume. To start over with a fresh catalogue (this deletes all data in the shared database):
 
 ```bash
 docker compose down -v
@@ -44,7 +44,7 @@ docker compose up -d --build
 Look at the data:
 
 ```bash
-docker compose exec product-db psql -U product_svc -d product_db -c "select id, name, price, stock from products"
+docker compose exec db psql -U product_svc -d strata_db -c "select id, name, price, stock from products"
 ```
 
 ## Config (environment)
@@ -57,12 +57,12 @@ docker compose exec product-db psql -U product_svc -d product_db -c "select id, 
 ## Run without Docker
 
 Needs a reachable PostgreSQL with the table above. `npm install`, then
-`DB_HOST=localhost DB_PORT=5434 DB_USER=product_svc DB_PASSWORD=... npm start`.
+`DB_HOST=localhost DB_PORT=5433 DB_NAME=strata_db DB_USER=product_svc DB_PASSWORD=... npm start`.
 
 ## Student guide
 
-Your job: write this service's Dockerfile, connect it to `product_db`, and build the TODO routes in `src/server.js`.
-The database tables are already created for you by `db/init` the first time `product_db` starts.
+Your job: write this service's Dockerfile, connect it to the shared `strata_db`, and build the TODO routes in `src/server.js`.
+The database tables are already created for you by `db/init` the first time `strata_db` starts.
 
 ### 1. Credentials (never commit real passwords)
 
@@ -75,13 +75,13 @@ docker-compose.yml reads `.env` and gives this service only its own login:
 
 | Variable in the container | Comes from `.env` | Value |
 |---|---|---|
-| DB_HOST | (fixed) | `product-db` (the database's name in docker-compose.yml) |
+| DB_HOST | (fixed) | `db` (the shared database's name in docker-compose.yml) |
 | DB_PORT | (fixed) | `5432` (inside Docker) |
-| DB_NAME | (fixed) | `product_db` |
+| DB_NAME | (fixed) | `strata_db` (shared by all services) |
 | DB_USER | `PRODUCT_DB_USER` | the service's own login, e.g. `product_svc` |
 | DB_PASSWORD | `PRODUCT_DB_PASSWORD` | your chosen password |
 
-`PRODUCT_DB_ADMIN_PASSWORD` is the `postgres` admin password. It's for you only, never for the service.
+`DB_ADMIN_PASSWORD` is the `postgres` admin password. It's for you only, never for the service.
 If you change a password after the database was created, run `docker compose down -v` once (this wipes the data).
 
 ### 2. Write the Dockerfile (multi-stage, non-root)
@@ -119,12 +119,12 @@ docker compose logs -f product
 ### 5. Check the database with psql
 
 ```bash
-docker compose exec product-db psql -U product_svc -d product_db          # as the service login
+docker compose exec db psql -U product_svc -d strata_db          # as the service login
 \dt                                   # list tables (products)
 \d products          # columns of a table
 \q                                    # quit
 ```
-From your laptop (with a psql client): `psql -h localhost -p 5434 -U product_svc -d product_db`.
+From your laptop (with a psql client): `psql -h localhost -p 5433 -U product_svc -d strata_db`.
 
 ### 6. Test
 

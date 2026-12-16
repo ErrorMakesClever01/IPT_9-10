@@ -12,7 +12,7 @@ expectations in `services/gateway/public/api.js`.
 | Owner | Vijay (Student 3) |
 | Code | `services/product/src/server.js` |
 | Port | `3002` (env `PORT`) |
-| Database | `product_db`, table `products` (`services/product/db/init/products.sql`) |
+| Database | `strata_db` (shared), schema `product_svc`, table `products` (`services/product/db/init/products.sql`) |
 | Reached from the browser via | gateway nginx: `location /api/products` -> `http://product:3002` |
 | Reached by other services via | order service: `PRODUCT_SERVICE_URL` (default `http://product:3002`) |
 

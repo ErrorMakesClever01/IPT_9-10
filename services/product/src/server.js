@@ -1,7 +1,7 @@
-// STRATA product service. YOUR TASK: connect it to product_db (see ../README.md, "Student guide").
+// STRATA product service. YOUR TASK: connect it to the shared strata_db (see ../README.md, "Student guide").
 // Until a route is built it answers 501 in plain text, so the website keeps using its demo data.
 const express = require('express');
-const db = require('./db'); // pg Pool to product_db, configured from DB_* environment variables
+const db = require('./db'); // pg Pool to strata_db, configured from DB_* environment variables
 
 const app = express();
 app.use(express.json());
