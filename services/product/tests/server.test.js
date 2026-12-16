@@ -37,13 +37,111 @@ describe('unknown routes', () => {
   });
 });
 
-// The product and stock routes are still TODO stubs (501). When you build them,
-// mock ../src/db with jest.mock('../src/db') and turn these into real tests.
-// See docs/api-contracts.md for the expected responses.
-describe('product routes (not built yet)', () => {
+// Two rows shaped like what pg returns: price is a STRING, exactly as Postgres numeric comes back.
+const ROWS = [
+  { id: 'abyss-300', name: 'Abyss 300', category: 'dive', price: '640.00', size: '41 mm', stock: 24, year: 2026,
+    movement: 'Automatic, 42 h reserve', water: '300 m', tagline: 'A blue-dial diver.', notes: ['Screw-down crown'],
+    img: '1606387318469-bada9b642157' },
+  { id: 'field-38', name: 'Field 38', category: 'field', price: '340.00', size: '38 mm', stock: 55, year: 2025,
+    movement: 'Hand-wound, 60 h reserve', water: '100 m', tagline: 'A matte black tool watch.', notes: [],
+    img: '1594619231897-7609cd81cdbe' },
+];
+
+// TODO 3: the list route. The fake db returns ROWS; we check the response AND the SQL that was sent.
+describe('GET /api/products', () => {
+  test('returns all products, newest year first, price as a number', async () => {
+    db.query.mockResolvedValueOnce({ rows: ROWS });
+    const res = await request(app).get('/api/products');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/json/);
+    expect(res.body.map((p) => p.id)).toEqual(['abyss-300', 'field-38']);
+    expect(res.body[0].price).toBe(640); // "640.00" -> 640
+    expect(typeof res.body[1].price).toBe('number');
+    // The sort is done by Postgres, so check the SQL asks for it, with no filter and no parameters.
+    const [sql, params] = db.query.mock.calls[0];
+    expect(sql).toMatch(/ORDER BY year DESC/);
+    expect(sql).not.toMatch(/WHERE/);
+    expect(params).toEqual([]);
+  });
+
+  test('?category=dive returns only dive watches, using a $1 parameter', async () => {
+    db.query.mockResolvedValueOnce({ rows: [ROWS[0]] });
+    const res = await request(app).get('/api/products?category=dive');
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0].category).toBe('dive');
+    const [sql, params] = db.query.mock.calls[0];
+    expect(sql).toMatch(/WHERE category = \$1/);
+    expect(sql).not.toMatch(/dive/); // the value travels as a parameter, never inside the SQL text
+    expect(params).toEqual(['dive']);
+  });
+
+  test('returns [] when nothing matches', async () => {
+    db.query.mockResolvedValueOnce({ rows: [] });
+    const res = await request(app).get('/api/products?category=limited');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
+  test('answers 400 for an unknown category without touching the database', async () => {
+    const res = await request(app).get('/api/products?category=pocket');
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: 'Unknown category' });
+    expect(db.query).not.toHaveBeenCalled();
+  });
+
+  test('answers 500 JSON when the database fails', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    db.query.mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
+    const res = await request(app).get('/api/products');
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: 'Internal error' });
+    console.error.mockRestore();
+  });
+});
+
+// TODO 4: the detail route.
+describe('GET /api/products/:id', () => {
+  test('returns one product with price as a number', async () => {
+    db.query.mockResolvedValueOnce({ rows: [ROWS[0]] });
+    const res = await request(app).get('/api/products/abyss-300');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ...ROWS[0], price: 640 });
+    const [sql, params] = db.query.mock.calls[0];
+    expect(sql).toMatch(/WHERE id = \$1/);
+    expect(params).toEqual(['abyss-300']);
+  });
+
+  test('returns 404 {"error":"Product not found"} for an unknown id', async () => {
+    db.query.mockResolvedValueOnce({ rows: [] });
+    const res = await request(app).get('/api/products/no-such-watch');
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: 'Product not found' });
+  });
+
+  test('passes a malicious id as a parameter, not as SQL', async () => {
+    db.query.mockResolvedValueOnce({ rows: [] });
+    const evil = "x' OR '1'='1";
+    const res = await request(app).get('/api/products/' + encodeURIComponent(evil));
+    expect(res.status).toBe(404);
+    const [sql, params] = db.query.mock.calls[0];
+    expect(sql).not.toContain(evil);
+    expect(params).toEqual([evil]);
+  });
+
+  test('answers 500 JSON when the database fails', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    db.query.mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
+    const res = await request(app).get('/api/products/abyss-300');
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: 'Internal error' });
+    console.error.mockRestore();
+  });
+});
+
+// The stock routes (TODO 5) are still stubs that answer 501.
+describe('stock routes (not built yet)', () => {
   test.each([
-    ['get', '/api/products'],
-    ['get', '/api/products/abyss-300'],
     ['post', '/internal/stock/reserve'],
     ['post', '/internal/stock/release'],
   ])('%s %s answers 501 until implemented', async (method, path) => {
@@ -51,8 +149,5 @@ describe('product routes (not built yet)', () => {
     expect(res.status).toBe(501);
   });
 
-  test.todo('GET /api/products returns all products, newest year first, price as a number');
-  test.todo('GET /api/products?category=dive returns only dive watches');
-  test.todo('GET /api/products/:id returns 404 {"error":"Product not found"} for an unknown id');
   test.todo('POST /internal/stock/reserve returns 409 when stock is too low');
 });

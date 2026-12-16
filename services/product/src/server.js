@@ -21,13 +21,61 @@ app.get('/health', async (req, res) => {
   }
 });
 
-// TODO 3: GET /api/products -> every row of the products table as JSON (newest year first).
-//         Optional ?category=dive filter. Tip: Postgres returns numeric as a string, convert price with Number().
-app.get('/api/products', (req, res) => todo(res, 'list products'));
+// Columns sent to the website. We list them instead of SELECT * so created_at / updated_at stay internal.
+// "products" has no schema prefix: the product_svc login has search_path = product_svc (set in
+// db/init/01-app-users.sh), so Postgres finds the table in the service's own schema of strata_db.
+const PRODUCT_COLUMNS = 'id, name, category, price, size, stock, year, movement, water, tagline, notes, img';
 
-// TODO 4: GET /api/products/:id -> one product, or 404 {"error":"Product not found"}.
-//         Use a parameter ($1), never put user input straight into SQL.
-app.get('/api/products/:id', (req, res) => todo(res, 'get one product'));
+// The five values allowed by the CHECK constraint in db/init/products.sql.
+const CATEGORIES = ['dive', 'chrono', 'dress', 'field', 'limited'];
+
+// pg returns numeric(10,2) as a string ("640.00") so it never loses precision.
+// The website sorts and adds prices, so turn it into a real number (640).
+const toProduct = (row) => ({ ...row, price: Number(row.price) });
+
+// TODO 3 (done): GET /api/products -> every product, newest year first. Optional ?category=dive filter.
+app.get('/api/products', async (req, res) => {
+  const { category } = req.query;
+
+  // Reject a category the table can never contain, so a typo gives a clear 400 instead of a silent [].
+  if (category !== undefined && !CATEGORIES.includes(category)) {
+    return res.status(400).json({ error: 'Unknown category' });
+  }
+
+  // $1 is a placeholder: pg sends the value separately from the SQL text, so user input can never
+  // change the query (no SQL injection). We only add the WHERE clause when a category was given.
+  // "year DESC NULLS LAST" = newest first, rows without a year at the end; "name" breaks ties so the order is stable.
+  const sql = category
+    ? `SELECT ${PRODUCT_COLUMNS} FROM products WHERE category = $1 ORDER BY year DESC NULLS LAST, name`
+    : `SELECT ${PRODUCT_COLUMNS} FROM products ORDER BY year DESC NULLS LAST, name`;
+  const params = category ? [category] : [];
+
+  // An async route must catch its own errors, otherwise a DB failure leaves the request hanging.
+  try {
+    const { rows } = await db.query(sql, params);
+    res.json(rows.map(toProduct));
+  } catch (err) {
+    console.error('list products failed:', err.message);
+    res.status(500).json({ error: 'Internal error' });
+  }
+});
+
+// TODO 4 (done): GET /api/products/:id -> one product, or 404 {"error":"Product not found"}.
+app.get('/api/products/:id', async (req, res) => {
+  try {
+    // req.params.id goes in as parameter $1, never pasted into the SQL string.
+    const { rows } = await db.query(`SELECT ${PRODUCT_COLUMNS} FROM products WHERE id = $1`, [req.params.id]);
+
+    // No row means the id does not exist. The website shows data.error, so keep this exact text.
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
+    res.json(toProduct(rows[0]));
+  } catch (err) {
+    console.error('get product failed:', err.message);
+    res.status(500).json({ error: 'Internal error' });
+  }
+});
 
 // TODO 5 (needed by the order service): POST /internal/stock/reserve {items:[{productId, qty}]}
 //         In ONE transaction, for each item: UPDATE products SET stock = stock - qty WHERE id = ... AND stock >= qty.
