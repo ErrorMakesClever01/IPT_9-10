@@ -1,4 +1,4 @@
--- user_db: the users table. Runs once, the first time user_db is created (see 02-users.sh).
+-- strata_db, user service schema: the users table. Runs once, the first time strata_db is created (see 02-users.sh).
 -- Passwords are never stored: only a bcrypt hash of them.
 
 CREATE TABLE users (

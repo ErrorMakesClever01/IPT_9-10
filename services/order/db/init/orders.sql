@@ -1,5 +1,5 @@
--- order_db: orders and their lines. Runs once, the first time order_db is created (see 02-orders.sh).
--- user_id and product_id point to rows in OTHER services' databases, so there is no
+-- strata_db, order service schema: orders and their lines. Runs once, the first time strata_db is created (see 04-orders.sh).
+-- user_id and product_id point to rows in OTHER services' schemas, so there is no
 -- foreign key for them: the order service checks them by calling those services.
 -- Each line keeps the product name and price at the time of the order.
 

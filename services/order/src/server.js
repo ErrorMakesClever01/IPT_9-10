@@ -1,4 +1,4 @@
-// STRATA order service. YOUR TASK: connect it to order_db (see ../README.md, "Student guide").
+// STRATA order service. YOUR TASK: connect it to the shared strata_db (see ../README.md, "Student guide").
 // Until a route is built it answers 501 in plain text, so the website keeps using its demo data.
 const express = require('express');
 // TODO 1: create src/db.js with a pg Pool that reads DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD,

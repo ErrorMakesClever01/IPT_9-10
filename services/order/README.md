@@ -1,6 +1,6 @@
 # order service
 
-Owner: Member 4. Node.js 22 + Express, own PostgreSQL database (`order_db`).
+Owner: Member 4. Node.js 22 + Express, its own schema (`order_svc`) in the shared PostgreSQL database (`strata_db`).
 
 Your task: build the database code. The routes in `src/server.js` answer 501 until you do (see the Student guide below).
 
@@ -31,8 +31,8 @@ Or with everything else: `docker compose up --build` from the repo root.
 
 ## Student guide
 
-Your job: write this service's Dockerfile, connect it to `order_db`, and build the TODO routes in `src/server.js`.
-The database tables are already created for you by `db/init` the first time `order_db` starts.
+Your job: write this service's Dockerfile, connect it to the shared `strata_db`, and build the TODO routes in `src/server.js`.
+The database tables are already created for you by `db/init` the first time `strata_db` starts.
 
 ### 1. Credentials (never commit real passwords)
 
@@ -45,13 +45,13 @@ docker-compose.yml reads `.env` and gives this service only its own login:
 
 | Variable in the container | Comes from `.env` | Value |
 |---|---|---|
-| DB_HOST | (fixed) | `order-db` (the database's name in docker-compose.yml) |
+| DB_HOST | (fixed) | `db` (the shared database's name in docker-compose.yml) |
 | DB_PORT | (fixed) | `5432` (inside Docker) |
-| DB_NAME | (fixed) | `order_db` |
+| DB_NAME | (fixed) | `strata_db` (shared by all services) |
 | DB_USER | `ORDER_DB_USER` | the service's own login, e.g. `order_svc` |
 | DB_PASSWORD | `ORDER_DB_PASSWORD` | your chosen password |
 
-`ORDER_DB_ADMIN_PASSWORD` is the `postgres` admin password. It's for you only, never for the service.
+`DB_ADMIN_PASSWORD` is the `postgres` admin password. It's for you only, never for the service.
 If you change a password after the database was created, run `docker compose down -v` once (this wipes the data).
 
 ### 2. Write the Dockerfile (multi-stage, non-root)
@@ -89,12 +89,12 @@ docker compose logs -f order
 ### 5. Check the database with psql
 
 ```bash
-docker compose exec order-db psql -U order_svc -d order_db          # as the service login
+docker compose exec db psql -U order_svc -d strata_db          # as the service login
 \dt                                   # list tables (orders, order_items)
 \d orders          # columns of a table
 \q                                    # quit
 ```
-From your laptop (with a psql client): `psql -h localhost -p 5435 -U order_svc -d order_db`.
+From your laptop (with a psql client): `psql -h localhost -p 5433 -U order_svc -d strata_db`.
 
 ### 6. Test
 

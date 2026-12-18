@@ -1,6 +1,6 @@
 # user service
 
-Owner: Member 2. Node.js 22 + Express, own PostgreSQL database (`user_db`).
+Owner: Member 2. Node.js 22 + Express, its own schema (`user_svc`) in the shared PostgreSQL database (`strata_db`).
 
 Your task: build the database code. The routes in `src/server.js` answer 501 until you do (see the Student guide below).
 
@@ -31,8 +31,8 @@ Or with everything else: `docker compose up --build` from the repo root.
 
 ## Student guide
 
-Your job: write this service's Dockerfile, connect it to `user_db`, and build the TODO routes in `src/server.js`.
-The database tables are already created for you by `db/init` the first time `user_db` starts.
+Your job: write this service's Dockerfile, connect it to the shared `strata_db`, and build the TODO routes in `src/server.js`.
+The database tables are already created for you by `db/init` the first time `strata_db` starts.
 
 ### 1. Credentials (never commit real passwords)
 
@@ -45,13 +45,13 @@ docker-compose.yml reads `.env` and gives this service only its own login:
 
 | Variable in the container | Comes from `.env` | Value |
 |---|---|---|
-| DB_HOST | (fixed) | `user-db` (the database's name in docker-compose.yml) |
+| DB_HOST | (fixed) | `db` (the shared database's name in docker-compose.yml) |
 | DB_PORT | (fixed) | `5432` (inside Docker) |
-| DB_NAME | (fixed) | `user_db` |
+| DB_NAME | (fixed) | `strata_db` (shared by all services) |
 | DB_USER | `USER_DB_USER` | the service's own login, e.g. `user_svc` |
 | DB_PASSWORD | `USER_DB_PASSWORD` | your chosen password |
 
-`USER_DB_ADMIN_PASSWORD` is the `postgres` admin password. It's for you only, never for the service.
+`DB_ADMIN_PASSWORD` is the `postgres` admin password. It's for you only, never for the service.
 If you change a password after the database was created, run `docker compose down -v` once (this wipes the data).
 
 ### 2. Write the Dockerfile (multi-stage, non-root)
@@ -89,12 +89,12 @@ docker compose logs -f user
 ### 5. Check the database with psql
 
 ```bash
-docker compose exec user-db psql -U user_svc -d user_db          # as the service login
+docker compose exec db psql -U user_svc -d strata_db          # as the service login
 \dt                                   # list tables (users)
 \d users          # columns of a table
 \q                                    # quit
 ```
-From your laptop (with a psql client): `psql -h localhost -p 5433 -U user_svc -d user_db`.
+From your laptop (with a psql client): `psql -h localhost -p 5433 -U user_svc -d strata_db`.
 
 ### 6. Test
 
