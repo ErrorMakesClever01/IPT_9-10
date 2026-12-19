@@ -37,7 +37,7 @@ pipeline {
 //   }
 // }
     stage('Push to ECR') {
-      when { anyOf { branch 'main'; branch 'develop' } }   // feature branches only build and test
+      when { anyOf { branch 'main'; branch 'develop'; branch 'feature/vijay-product' } }   // feature branches only build and test
       steps {
         sh 'aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR'
         sh 'docker push $IMAGE:$TAG'
