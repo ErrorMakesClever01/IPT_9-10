@@ -18,7 +18,7 @@ pipeline {
       post { always { junit 'services/product/reports/*.xml' } }
     }
     stage('Build image') {
-      steps { sh 'docker build -t $IMAGE:$TAG services/product' }
+      steps { sh 'docker build --pull -t $IMAGE:$TAG services/product' }
     }
     stage('Size check (300 MB)') {
       steps {
