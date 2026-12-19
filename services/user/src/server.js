@@ -1,39 +1,208 @@
-// STRATA user service. YOUR TASK: connect it to user_db (see ../README.md, "Student guide").
-// Until a route is built it answers 501 in plain text, so the website keeps using its demo data.
+
 const express = require('express');
-// TODO 1: create src/db.js with a pg Pool that reads DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD,
-//         then load it here:  const db = require('./db');
+const db = require('./db');
+const bcrypt = require('bcryptjs');
 
 const app = express();
 app.use(express.json());
 
 const PORT = Number(process.env.PORT) || 3001;
 const SERVICE = 'user';
-const todo = (res, what) => res.status(501).type('text').send(`${SERVICE} service: TODO ${what}`);
 
-// TODO 2: run "SELECT 1" against the database here and answer 503 if it fails.
-app.get('/health', (req, res) => res.json({ service: SERVICE, status: 'ok', db: 'not connected yet' }));
-// TODO 1b: const bcrypt = require('bcryptjs');  never store a password, only bcrypt.hash(password, 10).
+// Health check - verifies database connection
+app.get('/health', async (req, res) => {
+  try {
+    await db.query('SELECT 1');
 
-// TODO 3: POST /api/users/register {name, email, password, address, city}
-//         Check the fields (400 with {"error": "..."} if wrong), lower-case the email,
-//         INSERT into users, answer 201 {id, name, email, address, city}.
-//         Email already used -> 409 {"error":"That email already has an account"}.
-app.post('/api/users/register', (req, res) => todo(res, 'register'));
+    res.json({
+      service: SERVICE,
+      status: 'ok',
+      db: 'connected'
+    });
+  } catch (error) {
+    console.error('Database health check failed:', error.message);
 
-// TODO 4: POST /api/users/login {email, password}
-//         Find the user by email, bcrypt.compare the password with password_hash.
-//         Wrong email or password -> 401 {"error":"Wrong email or password"}. Never send password_hash back.
-app.post('/api/users/login', (req, res) => todo(res, 'login'));
+    res.status(503).json({
+      service: SERVICE,
+      status: 'error',
+      db: 'not connected'
+    });
+  }
+});
 
-// TODO 5 (needed by the order service): GET /internal/users/:id -> {id, name, email, address, city} or 404.
-app.get('/internal/users/:id', (req, res) => todo(res, 'look up a user'));
+// Register a new user
+app.post('/api/users/register', async (req, res) => {
+  try {
+    const { name, email, password, address, city } = req.body;
 
-app.use((req, res) => res.status(404).json({ error: "Not found", path: req.path }));
+    // Validate required fields
+    if (
+      typeof name !== 'string' || !name.trim() ||
+      typeof email !== 'string' || !email.trim() ||
+      typeof password !== 'string' || !password
+    ) {
+      return res.status(400).json({
+        error: 'Name, email and password are required'
+      });
+    }
 
-const server = app.listen(PORT, () => console.log(`${SERVICE} service listening on ${PORT}`));
+    // Validate optional fields
+    if (
+      (address !== undefined && address !== null && typeof address !== 'string') ||
+      (city !== undefined && city !== null && typeof city !== 'string')
+    ) {
+      return res.status(400).json({
+        error: 'Address and city must be text'
+      });
+    }
 
-// Let docker stop the container cleanly.
-for (const sig of ["SIGTERM", "SIGINT"]) {
-  process.on(sig, () => server.close(() => process.exit(0)));
+    // Convert email to lowercase
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Validate email format
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({
+        error: 'Please provide a valid email'
+      });
+    }
+
+    // Hash the password before storing it
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    // Insert user details into database
+    const result = await db.query(
+      `INSERT INTO users (name, email, password_hash, address, city)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, name, email, address, city`,
+      [
+        name.trim(),
+        normalizedEmail,
+        passwordHash,
+        address?.trim() || null,
+        city?.trim() || null
+      ]
+    );
+
+    return res.status(201).json(result.rows[0]);
+
+  } catch (error) {
+    // Handle duplicate email
+    if (error.code === '23505') {
+      return res.status(409).json({
+        error: 'That email already has an account'
+      });
+    }
+
+    console.error('Registration error:', error.message);
+
+    return res.status(500).json({
+      error: 'Unable to register user'
+    });
+  }
+});
+
+// TODO 4: POST /api/users/login
+
+app.post('/api/users/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    // Check required fields
+    if (
+      typeof email !== 'string' || !email.trim() ||
+      typeof password !== 'string' || !password
+    ) {
+      return res.status(400).json({
+        error: 'Email and password are required'
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Find user in database
+    const result = await db.query(
+      'SELECT id, name, email, password_hash, address, city FROM users WHERE email = $1',
+      [normalizedEmail]
+    );
+
+    const user = result.rows[0];
+
+    // Check email and password
+    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+      return res.status(401).json({
+        error: 'Wrong email or password'
+      });
+    }
+
+    // Return user details without password hash
+    const { password_hash, ...safeUser } = user;
+
+    return res.status(200).json(safeUser);
+
+  } catch (error) {
+    console.error('Login error:', error.message);
+
+    return res.status(500).json({
+      error: 'Unable to login'
+    });
+  }
+});
+
+
+// TODO 5: GET /internal/users/:id
+
+app.get('/internal/users/:id', async (req, res) => {
+  try {
+    const userId = req.params.id;
+
+    // Check whether ID is a valid positive number
+    if (!/^[1-9]\d*$/.test(userId)) {
+      return res.status(400).json({
+        error: 'Invalid user ID'
+      });
+    }
+
+    // Find user in database
+    const result = await db.query(
+      'SELECT id, name, email, address, city FROM users WHERE id = $1',
+      [userId]
+    );
+
+    // Check whether user exists
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        error: 'User not found'
+      });
+    }
+
+    return res.status(200).json(result.rows[0]);
+
+  } catch (error) {
+    console.error('User lookup error:', error.message);
+
+    return res.status(500).json({
+      error: 'Unable to retrieve user'
+    });
+  }
+});
+
+
+// Handle unknown routes
+app.use((req, res) => {
+  res.status(404).json({
+    error: 'Not found',
+    path: req.path
+  });
+});
+
+// Start the server
+const server = app.listen(PORT, () => {
+  console.log(`${SERVICE} service listening on ${PORT}`);
+});
+
+// Graceful shutdown
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    server.close(() => process.exit(0));
+  });
 }
