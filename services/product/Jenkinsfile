@@ -1,0 +1,48 @@
+pipeline {
+  agent any
+  environment {
+    AWS_REGION = 'ap-south-1'
+    ECR        = '414904928550.dkr.ecr.ap-south-1.amazonaws.com'
+    IMAGE      = "${ECR}/strata/product"
+    TAG        = "${env.GIT_COMMIT.take(7)}"        // short commit hash as the image tag
+  }
+  stages {
+    stage('Lint & test') {
+      steps {
+        dir('services/product') {
+          sh 'npm ci'                               // clean install from package-lock
+          sh 'npm run lint'
+          sh 'npm run test:ci'                      // writes reports/junit.xml
+        }
+      }
+      post { always { junit 'services/product/reports/*.xml' } }
+    }
+    stage('Build image') {
+      steps { sh 'docker build -t $IMAGE:$TAG services/product' }
+    }
+    stage('Size check (300 MB)') {
+      steps {
+        sh '''
+          SIZE=$(docker image inspect $IMAGE:$TAG --format '{{.Size}}')
+          [ "$SIZE" -lt 314572800 ] || { echo "Image too big: $SIZE bytes"; exit 1; }
+        '''
+      }
+    }
+    stage('Trivy scan') {
+      steps { sh 'trivy image --exit-code 1 --severity HIGH,CRITICAL $IMAGE:$TAG' }
+    }
+//     stage('Approve push') {
+//   steps {
+//     input message: 'Push to ECR?', submitter: 'teamlead'
+//   }
+// }
+    stage('Push to ECR') {
+      when { anyOf { branch 'main'; branch 'develop' } }   // feature branches only build and test
+      steps {
+        sh 'aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR'
+        sh 'docker push $IMAGE:$TAG'
+      }
+    }
+    
+  }
+}
