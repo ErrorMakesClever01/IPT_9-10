@@ -151,3 +151,15 @@ describe('stock routes (not built yet)', () => {
 
   test.todo('POST /internal/stock/reserve returns 409 when stock is too low');
 });
+
+describe('GET /metrics', () => {
+  test('answers 200 with Prometheus metrics, including the request counter', async () => {
+    db.query.mockResolvedValueOnce({ rows: [{ '?column?': 1 }] });
+    await request(app).get('/health');
+    const res = await request(app).get('/metrics');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/text\/plain/);
+    expect(res.text).toContain('process_cpu_user_seconds_total');
+    expect(res.text).toMatch(/http_requests_total\{[^}]*route="\/health"[^}]*\} 1/);
+  });
+});

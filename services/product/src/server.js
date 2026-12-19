@@ -1,10 +1,45 @@
 // STRATA product service. YOUR TASK: connect it to the shared strata_db (see ../README.md, "Student guide").
 // Until a route is built it answers 501 in plain text, so the website keeps using its demo data.
 const express = require('express');
+const client = require('prom-client'); // Prometheus metrics for GET /metrics
 const db = require('./db'); // pg Pool to strata_db, configured from DB_* environment variables
 
 const app = express();
 app.use(express.json());
+
+// ---- Prometheus metrics ----
+// Default Node.js metrics (CPU, memory, event loop lag, GC) plus a request counter and a latency histogram.
+const register = new client.Registry();
+register.setDefaultLabels({ service: 'product' });
+client.collectDefaultMetrics({ register });
+const httpRequests = new client.Counter({
+  name: 'http_requests_total',
+  help: 'Total HTTP requests',
+  labelNames: ['method', 'route', 'status'],
+  registers: [register],
+});
+const httpDuration = new client.Histogram({
+  name: 'http_request_duration_seconds',
+  help: 'HTTP request duration in seconds',
+  labelNames: ['method', 'route', 'status'],
+  buckets: [0.01, 0.05, 0.1, 0.3, 0.5, 1, 2, 5],
+  registers: [register],
+});
+// Label by the route pattern (/api/products/:id), not the raw URL, so ids don't create endless label values.
+app.use((req, res, next) => {
+  const end = httpDuration.startTimer();
+  res.on('finish', () => {
+    const route = req.route ? req.baseUrl + req.route.path : 'unmatched';
+    const labels = { method: req.method, route, status: res.statusCode };
+    httpRequests.inc(labels);
+    end(labels);
+  });
+  next();
+});
+app.get('/metrics', async (req, res) => {
+  res.set('Content-Type', register.contentType);
+  res.end(await register.metrics());
+});
 
 const PORT = Number(process.env.PORT) || 3002;
 const SERVICE = 'product';
