@@ -1,0 +1,17 @@
+{
+  "name": "strata-product-service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "STRATA product service",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pg": "^8.23.1"
+  }
+}
