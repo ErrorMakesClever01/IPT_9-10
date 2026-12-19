@@ -101,8 +101,7 @@ app.post('/api/users/register', async (req, res) => {
   }
 });
 
-// TODO 4: POST /api/users/login
-
+// POST /api/users/login
 app.post('/api/users/login', async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -148,15 +147,13 @@ app.post('/api/users/login', async (req, res) => {
   }
 });
 
-
-// TODO 5: GET /internal/users/:id
-
+// GET /internal/users/:id
 app.get('/internal/users/:id', async (req, res) => {
   try {
     const userId = req.params.id;
 
     // Check whether ID is a valid positive number
-    if (!/^[1-9]\d*$/.test(userId)) {
+    if (!/^[1-9]\d*$/.test(userId) || !Number.isSafeInteger(Number(userId))) {
       return res.status(400).json({
         error: 'Invalid user ID'
       });
@@ -186,7 +183,6 @@ app.get('/internal/users/:id', async (req, res) => {
   }
 });
 
-
 // Handle unknown routes
 app.use((req, res) => {
   res.status(404).json({
@@ -203,6 +199,17 @@ const server = app.listen(PORT, () => {
 // Graceful shutdown
 for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => {
-    server.close(() => process.exit(0));
+    console.log(`${sig} received. Shutting down ${SERVICE} service...`);
+
+    server.close(async () => {
+      try {
+        await db.end();
+        console.log('Database connection pool closed.');
+      } catch (error) {
+        console.error('Database shutdown error:', error.message);
+      } finally {
+        process.exit(0);
+      }
+    });
   });
 }
