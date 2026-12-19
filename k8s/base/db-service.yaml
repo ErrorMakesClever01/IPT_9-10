@@ -1,0 +1,14 @@
+# db-service.yaml: a DNS alias, not a real proxy.
+# Pods connect to "db:5432"; Kubernetes DNS answers with a CNAME to the RDS hostname.
+# The overlay (overlays/dev) replaces externalName with "terraform output rds_endpoint".
+# Locally (Docker Compose) "db" was a container; on EKS it is RDS. Same name, no code change.
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: strata
+spec:
+  type: ExternalName
+  externalName: RDS_ENDPOINT_PLACEHOLDER
+  ports:
+    - port: 5432

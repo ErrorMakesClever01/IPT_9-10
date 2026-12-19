@@ -1,0 +1,8 @@
+# namespace.yaml: all STRATA app objects live in the "strata" namespace.
+# Prometheus/Grafana live in "monitoring" (created by Terraform's helm_release, see ../monitoring).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: strata
+  labels:
+    app.kubernetes.io/part-of: strata

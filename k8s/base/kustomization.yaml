@@ -1,0 +1,18 @@
+# kustomization.yaml: the list of files that make up the app.
+# Preview:  kubectl kustomize k8s/base
+# Real deploys use an overlay (k8s/overlays/dev) that sets image tags and the RDS endpoint.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - db-service.yaml
+  - user.yaml
+  - product.yaml
+  - order.yaml
+  - gateway.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: strata

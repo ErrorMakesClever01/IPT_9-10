@@ -1,0 +1,94 @@
+# networkpolicy.yaml: who may talk to whom inside "strata".
+# Rule of thumb: deny everything, then allow only the calls the app really makes.
+# Enforced on EKS because Terraform turns on enableNetworkPolicy in the vpc-cni add-on.
+
+# 1. Default: no pod in strata accepts traffic unless a rule below allows it
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: strata
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress"]
+---
+# 2. gateway: open on 8080 (the ALB sends traffic from inside the VPC)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gateway-from-alb
+  namespace: strata
+spec:
+  podSelector:
+    matchLabels:
+      app: gateway
+  policyTypes: ["Ingress"]
+  ingress:
+    - ports:
+        - port: 8080
+---
+# 3. user: called by the gateway (/api/users) and by order (check the user exists)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: user-from-gateway-order
+  namespace: strata
+spec:
+  podSelector:
+    matchLabels:
+      app: user
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: gateway
+        - podSelector:
+            matchLabels:
+              app: order
+      ports:
+        - port: 3001
+---
+# 4. product: gateway (/api/products), order (stock), Prometheus in "monitoring" (/metrics)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: product-from-gateway-order-prometheus
+  namespace: strata
+spec:
+  podSelector:
+    matchLabels:
+      app: product
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: gateway
+        - podSelector:
+            matchLabels:
+              app: order
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - port: 3002
+---
+# 5. order: only the gateway calls it
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: order-from-gateway
+  namespace: strata
+spec:
+  podSelector:
+    matchLabels:
+      app: order
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: gateway
+      ports:
+        - port: 3003

@@ -1,0 +1,48 @@
+# overlays/dev/kustomization.yaml: the dev version of the app on EKS.
+# Takes ../../base and changes only what differs in dev:
+#   - images -> our ECR repos and a v<build> tag
+#   - the "db" alias -> the real RDS endpoint
+#   - adds External Secrets (passwords from AWS Secrets Manager)
+#   - fewer replicas to save node capacity
+# Preview: kubectl kustomize k8s/overlays/dev     Apply: kubectl apply -k k8s/overlays/dev
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - external-secrets.yaml
+
+# Replace <ACCOUNT_ID> with your 12-digit AWS account ID (terraform output ecr_repo_urls).
+# Jenkins can bump a tag with: kustomize edit set image strata/product=<repo>:v42
+images:
+  - name: strata/gateway
+    newName: <ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/strata/gateway
+    newTag: v1
+  - name: strata/user
+    newName: <ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/strata/user
+    newTag: v1
+  - name: strata/product
+    newName: <ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/strata/product
+    newTag: v1
+  - name: strata/order
+    newName: <ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/strata/order
+    newTag: v1
+
+patches:
+  # Point "db" at RDS: paste "terraform output -raw rds_endpoint" here
+  - target:
+      kind: Service
+      name: db
+    patch: |-
+      - op: replace
+        path: /spec/externalName
+        value: strata-postgres.<id>.ap-south-1.rds.amazonaws.com
+  # dev: HPAs may go down to 1 pod per service
+  - target:
+      kind: HorizontalPodAutoscaler
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+      - op: replace
+        path: /spec/maxReplicas
+        value: 3

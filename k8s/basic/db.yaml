@@ -1,0 +1,81 @@
+# db.yaml: Pod + Service for a practice PostgreSQL 16 (only for a local cluster such as kind/minikube).
+# On EKS you use RDS instead (infra/terraform/modules/rds) and "db" is an ExternalName alias.
+# Data lives in an emptyDir, so it is LOST when the Pod is deleted. Fine for learning, never for real data.
+#
+# The Pods connect to  db:5432  -> Service "db" port 5432 -> Pod containerPort 5432
+# Apply:  kubectl apply -f k8s/basic/db.yaml
+# Create the service logins once (see k8s/basic/README.md, step 3).
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: db
+  namespace: strata-basic
+  labels:
+    app: db
+    tier: database
+  annotations:
+    description: "Practice PostgreSQL 16 with database strata_db (data is not kept)"
+spec:
+  restartPolicy: Always
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 70                    # uid 70 = "postgres" user in postgres:16-alpine
+    fsGroup: 70                      # volumes are made writable for group 70
+  containers:
+    - name: postgres
+      image: postgres:16-alpine
+      ports:
+        - name: postgres
+          containerPort: 5432
+      env:
+        - name: POSTGRES_DB
+          value: strata_db           # database created on first start
+        - name: POSTGRES_USER
+          value: postgres            # admin login, for setup only
+        - name: POSTGRES_PASSWORD
+          value: change-me-admin     # PLACEHOLDER: practice only, use a Secret for anything real
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata  # sub-folder, so initdb accepts the mounted volume
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+      readinessProbe:
+        exec:                        # run a command inside the container instead of an HTTP call
+          command: ["pg_isready", "-U", "postgres", "-d", "strata_db"]
+        periodSeconds: 5
+      livenessProbe:
+        exec:
+          command: ["pg_isready", "-U", "postgres", "-d", "strata_db"]
+        initialDelaySeconds: 20
+        periodSeconds: 15
+      volumeMounts:
+        - name: data
+          mountPath: /var/lib/postgresql/data
+        - name: run
+          mountPath: /var/run/postgresql   # socket folder, must be writable for the postgres user
+  volumes:
+    - name: data
+      emptyDir: {}
+    - name: run
+      emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db                           # the DB_HOST the services use
+  namespace: strata-basic
+  annotations:
+    description: "Stable address for PostgreSQL: db:5432"
+spec:
+  type: ClusterIP
+  selector:
+    app: db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres

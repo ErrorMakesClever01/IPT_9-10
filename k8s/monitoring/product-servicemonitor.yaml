@@ -1,0 +1,21 @@
+# product-servicemonitor.yaml: tells Prometheus (kube-prometheus-stack, namespace "monitoring")
+# to scrape the product service's /metrics every 15s.
+# Apply AFTER Terraform installed kube-prometheus-stack (it brings the ServiceMonitor CRD):
+#   kubectl apply -f k8s/monitoring/product-servicemonitor.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: product
+  namespace: strata
+  labels:
+    app: product
+spec:
+  selector:
+    matchLabels:
+      app: product          # the product Service in k8s/base/product.yaml
+  namespaceSelector:
+    matchNames: ["strata"]
+  endpoints:
+    - port: http            # named port 3002 on the Service
+      path: /metrics
+      interval: 15s

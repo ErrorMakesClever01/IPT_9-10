@@ -1,0 +1,102 @@
+# user.yaml: one Pod + one Service for the user service.
+# sign up and log in: POST /api/users/register, /api/users/login
+#
+#   Pod     = one running copy of the container (here: the user image, Node.js on port 3001).
+#   Service = a fixed name + IP ("user") that forwards traffic to every Pod whose labels match its selector.
+#
+# Connection between them:  Pod label  app: user   <---matches--->   Service selector  app: user
+# Ports:  other pods call  http://user:3001  -> Service port 3001 -> targetPort "http" -> container port 3001
+#
+# Apply:  kubectl apply -f k8s/basic/user.yaml
+# Check:  kubectl -n strata-basic get pod,svc,endpoints user
+# Note: a bare Pod is NOT recreated if it dies or its node goes away. That is what a Deployment
+#       (k8s/base/user.yaml) adds. Bare Pods are for learning and quick tests.
+---
+apiVersion: v1                       # Pods are in the core API group, version v1
+kind: Pod                            # a single Pod (no Deployment, no ReplicaSet around it)
+metadata:
+  name: user                         # Pod name, unique inside the namespace
+  namespace: strata-basic            # which namespace it lives in
+  labels:                            # labels = key/value tags; Services, HPAs and kubectl -l select by them
+    app: user                        # THE label the Service below looks for
+    tier: backend                    # extra label, e.g. kubectl get pods -l tier=backend
+  annotations:                       # annotations = notes for tools/humans, never used for selecting
+    description: "STRATA user service (sign up and log in: POST /api/users/register, /api/users/login)"
+
+spec:
+  restartPolicy: Always              # restart the container if it crashes (the Pod itself stays on the same node)
+  securityContext:                   # settings for every container in the Pod
+    runAsNonRoot: true               # refuse to start if the image would run as root
+    runAsUser: 1000                  # uid 1000 = "node" user in node:22-alpine (Dockerfile: USER node)
+    runAsGroup: 1000
+  containers:                        # a Pod can hold several containers; we have one
+    - name: user                     # container name (used in kubectl logs user -c user)
+      image: strata/user:latest      # image to run; on EKS: <ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/strata/user:v<build>
+      imagePullPolicy: IfNotPresent  # use a local image if it exists (handy with kind/minikube), else pull
+      ports:
+        - name: http                 # a name for the port, so the Service and probes can say "http" not 3001
+          containerPort: 3001       # the port the app listens on (PORT env below); informational, doesn't open anything
+          protocol: TCP
+      env:                           # environment variables, same names as in docker-compose.yml
+        - name: PORT
+          value: "3001"             # env values are always strings, so quote numbers
+        - name: DB_HOST
+          value: db                  # database host name (a Service called "db": Postgres in-cluster or an RDS alias)
+        - name: DB_PORT
+          value: "5432"
+        - name: DB_NAME
+          value: strata_db           # shared database; each service has its own login + schema
+        - name: DB_USER
+          valueFrom:
+            secretKeyRef:            # read the value from a Secret instead of writing it here
+              name: db-logins        # Secret name (01-db-secret.yaml)
+              key: USER_DB_USER  # key inside the Secret
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: db-logins
+              key: USER_DB_PASSWORD
+      resources:
+        requests:                    # minimum reserved for this container; the scheduler picks a node that has it
+          cpu: 50m                   # 50 millicores = 5% of one CPU core
+          memory: 64Mi               # 64 mebibytes
+        limits:                      # maximum allowed
+          cpu: 250m                  # slowed down (throttled) above this
+          memory: 256Mi              # killed (OOMKilled) above this
+      readinessProbe:                # "can it take traffic?" If it fails, the Service stops sending requests to this Pod
+        httpGet:
+          path: /health              # every STRATA service answers GET /health
+          port: http                 # the named port above (3001)
+        initialDelaySeconds: 3       # wait 3s after start before the first check
+        periodSeconds: 10            # then check every 10s
+      livenessProbe:                 # "is it still alive?" If it fails 3 times in a row, the container is restarted
+        httpGet:
+          path: /health
+          port: http
+        initialDelaySeconds: 10
+        periodSeconds: 15
+        failureThreshold: 3
+      securityContext:               # settings for this one container
+        allowPrivilegeEscalation: false  # a process can't gain more rights than it started with
+        readOnlyRootFilesystem: true     # the app can't write to its own files (it only logs to stdout)
+        capabilities:
+          drop: ["ALL"]              # remove all Linux special powers; a web app needs none
+---
+apiVersion: v1                       # Services are also core v1
+kind: Service
+metadata:
+  name: user                         # this becomes the DNS name: "user" (same namespace) or user.strata-basic.svc.cluster.local
+  namespace: strata-basic
+  labels:
+    app: user
+  annotations:
+    description: "Stable address for the user Pod(s): http://user:3001 inside the cluster"
+spec:
+  type: ClusterIP                    # reachable only inside the cluster (the gateway calls it); the default type
+  selector:                          # send traffic to Pods that have ALL these labels
+    app: user                        # matches metadata.labels.app of the Pod above
+  ports:
+    - name: http
+      protocol: TCP
+      port: 3001                    # the port callers use on the Service (http://user:3001)
+      targetPort: http               # the Pod port to forward to (by name -> containerPort 3001)

@@ -1,0 +1,16 @@
+# configmap.yaml: non-secret settings shared by user, product and order.
+# Same names as the environment: block in docker-compose.yml, so the code doesn't change.
+# Passwords are NOT here; they come from the per-service Secrets (user-db, product-db, order-db).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: strata-config
+  namespace: strata
+data:
+  DB_HOST: db                 # the "db" Service below points at the RDS endpoint
+  DB_PORT: "5432"             # ConfigMap values must be strings, so quote numbers
+  DB_NAME: strata_db          # one shared database, one schema + login per service
+  NODE_ENV: production
+  # Service discovery: the Service name is the DNS name inside the namespace
+  USER_SERVICE_URL: http://user:3001
+  PRODUCT_SERVICE_URL: http://product:3002

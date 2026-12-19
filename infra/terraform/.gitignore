@@ -1,0 +1,11 @@
+# Terraform working files: never commit these
+# downloaded providers and modules
+.terraform/
+# state can contain secrets; it lives in S3
+*.tfstate
+*.tfstate.*
+# saved plans
+tfplan
+*.tfplan
+crash.log
+# DO commit .terraform.lock.hcl (pins exact provider versions)

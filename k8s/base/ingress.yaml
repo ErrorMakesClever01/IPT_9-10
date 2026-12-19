@@ -1,0 +1,29 @@
+# ingress.yaml: the AWS Load Balancer Controller reads this and creates an internet-facing ALB.
+# Only the gateway is exposed; user/product/order stay internal (ClusterIP).
+# Get the address after ~2 minutes: kubectl -n strata get ingress gateway
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gateway
+  namespace: strata
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing   # public ALB in the public subnets
+    alb.ingress.kubernetes.io/target-type: ip           # ALB -> pod IPs directly (no NodePort)
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    # With a domain + ACM certificate, switch to HTTPS:
+    # alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    # alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:ap-south-1:<ACCOUNT_ID>:certificate/<id>
+    # alb.ingress.kubernetes.io/ssl-redirect: "443"
+spec:
+  ingressClassName: alb
+  rules:
+    - http:                         # add "host: shop.<your-domain>" once Route 53 is set up
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway
+                port:
+                  name: http

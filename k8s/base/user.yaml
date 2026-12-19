@@ -1,0 +1,110 @@
+# user.yaml: the user service (Node.js + Express, port 3001).
+# Deployment = how to run the pods, Service = stable DNS name "user", HPA = scale on CPU.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user
+  namespace: strata
+  labels:
+    app: user
+spec:
+  replicas: 2                       # HPA takes over after the first apply
+  revisionHistoryLimit: 5           # keep 5 old ReplicaSets for "kubectl rollout undo"
+  selector:
+    matchLabels:
+      app: user
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0             # never go below the wanted number of pods during a deploy
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: user
+    spec:
+      automountServiceAccountToken: false   # the app doesn't call the Kubernetes API
+      securityContext:
+        runAsNonRoot: true          # refuse to start if the image runs as root
+        runAsUser: 1000             # "node" user in node:22-alpine (Dockerfile: USER node)
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: user                # Jenkins uses this name: kubectl set image deployment/user user=<image>
+          image: strata/user:latest # overlay replaces it with <ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/strata/user:v<build>
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3001
+          env:
+            - name: PORT
+              value: "3001"
+          envFrom:
+            - configMapRef:
+                name: strata-config # DB_HOST, DB_PORT, DB_NAME, service URLs
+            - secretRef:
+                name: user-db       # DB_USER, DB_PASSWORD (from External Secrets or the example Secret)
+          resources:
+            requests:               # what the scheduler reserves; HPA % is measured against this
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi         # over this the container is OOM-killed
+          readinessProbe:           # not ready = removed from the Service, gets no traffic
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:            # fails 3 times = container is restarted
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true  # the app only writes to stdout
+            capabilities:
+              drop: ["ALL"]
+---
+# ClusterIP Service: reachable only inside the cluster as http://user:3001
+apiVersion: v1
+kind: Service
+metadata:
+  name: user
+  namespace: strata
+  labels:
+    app: user
+spec:
+  type: ClusterIP
+  selector:
+    app: user
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http
+---
+# HorizontalPodAutoscaler: add pods when average CPU > 70% of the request (needs metrics-server)
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: user
+  namespace: strata
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: user
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

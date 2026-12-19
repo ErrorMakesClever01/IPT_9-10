@@ -1,0 +1,2 @@
+# local copies of secrets.example.yaml with real passwords
+*.local.yaml

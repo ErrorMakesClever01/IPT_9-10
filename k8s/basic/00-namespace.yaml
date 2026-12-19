@@ -1,0 +1,9 @@
+# 00-namespace.yaml
+# A Namespace is a folder inside the cluster. Everything in k8s/basic goes into "strata-basic",
+# kept apart from "strata" (the Deployments in k8s/base) so the two never pick up each other's pods.
+apiVersion: v1                 # core API group, version v1 (Namespace, Pod, Service, Secret are all "v1")
+kind: Namespace                # the type of object we are creating
+metadata:
+  name: strata-basic           # namespace name; use it with: kubectl -n strata-basic ...
+  labels:
+    purpose: learning          # free-form label, just a note for humans and selectors
