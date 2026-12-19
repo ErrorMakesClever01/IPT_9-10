@@ -1,6 +1,5 @@
 # ---- Stage 1: install production dependencies only ----
 FROM node:22-alpine3.25 AS build
-RUN apk upgrade --no-cache
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund \
@@ -10,6 +9,7 @@ RUN npm ci --omit=dev --no-audit --no-fund \
 # node:22-alpine also carries npm, yarn, corepack and headers we never use at runtime.
 # Keep the Alpine version the same as stage 1 so node's shared libraries match.
 FROM alpine:3.25
+RUN apk upgrade --no-cache
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
 COPY --from=build /usr/lib/libstdc++.so.6* /usr/lib/libgcc_s.so.1 /usr/lib/
 RUN addgroup -g 1000 node && adduser -u 1000 -G node -s /bin/sh -D node
