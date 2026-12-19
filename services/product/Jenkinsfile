@@ -4,7 +4,7 @@ pipeline {
     AWS_REGION = 'ap-south-1'
     ECR        = '414904928550.dkr.ecr.ap-south-1.amazonaws.com'
     IMAGE      = "${ECR}/strata/product"
-    TAG        = "${env.GIT_COMMIT.take(7)}"        // short commit hash as the image tag
+    TAG        = "v${env.BUILD_NUMBER}"              // v<build number>: each push gets the next version
   }
   stages {
     stage('Lint & test') {
@@ -37,10 +37,12 @@ pipeline {
 //   }
 // }
     stage('Push to ECR') {
-      when { anyOf { branch 'main'; branch 'develop'; branch 'feature/vijay-product' } }   // feature branches only build and test
+      when { expression { env.GIT_BRANCH ==~ /(origin\/)?(main|develop|feature\/vijay-product)/ } }   // plain Pipeline job: BRANCH_NAME is unset, so match GIT_BRANCH
       steps {
         sh 'aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR'
+        sh 'docker tag $IMAGE:$TAG $IMAGE:latest'
         sh 'docker push $IMAGE:$TAG'
+        sh 'docker push $IMAGE:latest'
       }
     }
     
