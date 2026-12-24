@@ -11,10 +11,15 @@ variable "cidr" {
   default     = "10.0.0.0/16"
 }
 
-variable "az_count" {
-  description = "How many Availability Zones to use"
-  type        = number
-  default     = 2
+variable "azs" {
+  description = "Availability Zones to use, main zone first. EKS and RDS need at least 2."
+  type        = list(string)
+  default     = ["ap-south-1a", "ap-south-1b"]
+
+  validation {
+    condition     = length(var.azs) >= 2
+    error_message = "EKS and the RDS subnet group need subnets in at least 2 Availability Zones."
+  }
 }
 
 variable "single_nat_gateway" {

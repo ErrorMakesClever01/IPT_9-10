@@ -1,0 +1,19 @@
+# Use the images from AWS ECR instead of building them. Add it on top of the normal file:
+#   docker compose -f docker-compose.yml -f docker-compose.ecr.yml pull
+#   docker compose -f docker-compose.yml -f docker-compose.ecr.yml up -d
+# "build: !reset null" removes the build setting, so Compose can only pull.
+# The db is not in ECR: it stays postgres:16-alpine from Docker Hub.
+
+services:
+  gateway:
+    build: !reset null
+    image: ${ECR:-414904928550.dkr.ecr.ap-south-1.amazonaws.com}/strata/gateway:${GATEWAY_TAG:-9ee0582}
+  user:
+    build: !reset null
+    image: ${ECR:-414904928550.dkr.ecr.ap-south-1.amazonaws.com}/strata/user:${USER_TAG:-v1}
+  product:
+    build: !reset null
+    image: ${ECR:-414904928550.dkr.ecr.ap-south-1.amazonaws.com}/strata/product:${PRODUCT_TAG:-v10}
+  order:
+    build: !reset null
+    image: ${ECR:-414904928550.dkr.ecr.ap-south-1.amazonaws.com}/strata/order:${ORDER_TAG:-v1}

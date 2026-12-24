@@ -1,0 +1,12 @@
+# Opens product on port 30002 of the node (NodePort, free)
+apiVersion: v1
+kind: Service
+metadata:
+  name: product
+spec:
+  type: NodePort
+  selector:
+    app: product
+  ports:
+    - port: 3002
+      nodePort: 30002

@@ -4,13 +4,11 @@
 #   private -> EKS worker nodes (go out to the internet/ECR through NAT)
 #   db      -> RDS (no route to the internet at all)
 
-# Pick the first N AZs of the region (ap-south-1a, ap-south-1b)
-data "aws_availability_zones" "available" {
-  state = "available"
-}
-
+# Zones are named directly (var.azs), no lookup: ap-south-1a is the main zone, ap-south-1b the second.
+# EKS and the RDS subnet group both REQUIRE subnets in at least 2 zones, so the list must have 2 entries.
 locals {
-  azs = slice(data.aws_availability_zones.available.names, 0, var.az_count)
+  azs      = var.azs
+  az_count = length(var.azs) # how many of each subnet type to create (2)
 }
 
 resource "aws_vpc" "this" {
@@ -28,7 +26,7 @@ resource "aws_internet_gateway" "this" {
 # cidrsubnet(10.0.0.0/16, 8, n) -> 10.0.n.0/24
 #   public 10.0.0.x, 10.0.1.x | private 10.0.10.x, 10.0.11.x | db 10.0.20.x, 10.0.21.x
 resource "aws_subnet" "public" {
-  count                   = var.az_count
+  count                   = local.az_count
   vpc_id                  = aws_vpc.this.id
   cidr_block              = cidrsubnet(var.cidr, 8, count.index)
   availability_zone       = local.azs[count.index]
@@ -41,7 +39,7 @@ resource "aws_subnet" "public" {
 }
 
 resource "aws_subnet" "private" {
-  count             = var.az_count
+  count             = local.az_count
   vpc_id            = aws_vpc.this.id
   cidr_block        = cidrsubnet(var.cidr, 8, count.index + 10)
   availability_zone = local.azs[count.index]
@@ -53,7 +51,7 @@ resource "aws_subnet" "private" {
 }
 
 resource "aws_subnet" "db" {
-  count             = var.az_count
+  count             = local.az_count
   vpc_id            = aws_vpc.this.id
   cidr_block        = cidrsubnet(var.cidr, 8, count.index + 20)
   availability_zone = local.azs[count.index]
@@ -62,7 +60,7 @@ resource "aws_subnet" "db" {
 
 # NAT gateway(s). single_nat_gateway = true saves money (1 instead of 2), less resilient.
 locals {
-  nat_count = var.single_nat_gateway ? 1 : var.az_count
+  nat_count = var.single_nat_gateway ? 1 : local.az_count
 }
 
 resource "aws_eip" "nat" {
@@ -90,14 +88,14 @@ resource "aws_route_table" "public" {
 }
 
 resource "aws_route_table_association" "public" {
-  count          = var.az_count
+  count          = local.az_count
   subnet_id      = aws_subnet.public[count.index].id
   route_table_id = aws_route_table.public.id
 }
 
 # Private route table(s): 0.0.0.0/0 -> NAT gateway
 resource "aws_route_table" "private" {
-  count  = var.az_count
+  count  = local.az_count
   vpc_id = aws_vpc.this.id
   route {
     cidr_block     = "0.0.0.0/0"
@@ -107,7 +105,7 @@ resource "aws_route_table" "private" {
 }
 
 resource "aws_route_table_association" "private" {
-  count          = var.az_count
+  count          = local.az_count
   subnet_id      = aws_subnet.private[count.index].id
   route_table_id = aws_route_table.private[count.index].id
 }
@@ -119,7 +117,7 @@ resource "aws_route_table" "db" {
 }
 
 resource "aws_route_table_association" "db" {
-  count          = var.az_count
+  count          = local.az_count
   subnet_id      = aws_subnet.db[count.index].id
   route_table_id = aws_route_table.db.id
 }

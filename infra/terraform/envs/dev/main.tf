@@ -12,7 +12,7 @@ module "vpc" {
   source             = "../../modules/vpc"
   name               = local.name
   cidr               = var.vpc_cidr
-  az_count           = 2
+  azs                = var.azs # ["ap-south-1a", "ap-south-1b"] from terraform.tfvars
   single_nat_gateway = var.single_nat_gateway
   cluster_name       = local.cluster_name
 }

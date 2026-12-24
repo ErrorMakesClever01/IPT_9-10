@@ -20,6 +20,12 @@ variable "vpc_cidr" {
   default = "10.0.0.0/16"
 }
 
+variable "azs" {
+  description = "Availability Zones, main zone first (ap-south-1a). EKS and RDS need 2 zones."
+  type        = list(string)
+  default     = ["ap-south-1a", "ap-south-1b"]
+}
+
 variable "single_nat_gateway" {
   description = "One NAT gateway instead of one per AZ (cheaper for practice)"
   type        = bool

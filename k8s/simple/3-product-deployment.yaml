@@ -1,0 +1,27 @@
+# Product service from ECR (replace <ACCOUNT_ID>)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: product
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: product
+  template:
+    metadata:
+      labels:
+        app: product
+    spec:
+      containers:
+        - name: product
+          image: 414904928550.dkr.ecr.ap-south-1.amazonaws.com/strata/product:v10
+          ports:
+            - containerPort: 3002
+          env:
+            - name: DB_HOST
+              value: db
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: product-db, key: DB_USER } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: product-db, key: DB_PASSWORD } }
