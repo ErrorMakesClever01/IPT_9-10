@@ -5,6 +5,8 @@ const client = require('prom-client'); // Prometheus metrics for GET /metrics
 const db = require('./db'); // pg Pool to strata_db, configured from DB_* environment variables
 
 const app = express();
+// Release number on every answer, so anyone can see which release is live (raise it with each release).
+app.use((req, res, next) => { res.set('X-Product-Release', '2'); next(); });
 app.use(express.json());
 
 // ---- Prometheus metrics ----

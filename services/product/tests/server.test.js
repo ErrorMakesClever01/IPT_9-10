@@ -48,6 +48,14 @@ const ROWS = [
 ];
 
 // TODO 3: the list route. The fake db returns ROWS; we check the response AND the SQL that was sent.
+describe('release header', () => {
+  test('every answer shows the release number, also a 404', async () => {
+    const res = await request(app).get('/no-such-page');
+    expect(res.status).toBe(404);
+    expect(res.headers['x-product-release']).toBe('2');
+  });
+});
+
 describe('GET /api/products', () => {
   test('returns all products, newest year first, price as a number', async () => {
     db.query.mockResolvedValueOnce({ rows: ROWS });
