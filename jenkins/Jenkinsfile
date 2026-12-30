@@ -65,7 +65,8 @@ pipeline {
     stage('Build image') {
       when { environment name: 'SKIP', value: 'no' }
       steps {
-        sh 'docker build --pull -t $IMAGE:$TAG services/$SERVICE'
+        // APP_VERSION puts the tag inside the image, so the running app can say which version it is (product uses it)
+        sh 'docker build --pull --build-arg APP_VERSION=$TAG -t $IMAGE:$TAG services/$SERVICE'
         script {
           if (env.SERVICE == 'gateway') {
             // nginx -t checks the config; the hosts it names only exist in the cluster, so map them to localhost here

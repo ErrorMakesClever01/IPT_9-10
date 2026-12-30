@@ -47,15 +47,27 @@ const ROWS = [
     img: '1594619231897-7609cd81cdbe' },
 ];
 
-// TODO 3: the list route. The fake db returns ROWS; we check the response AND the SQL that was sent.
-describe('release header', () => {
-  test('every answer shows the release number, also a 404', async () => {
+describe('version header', () => {
+  const before = process.env.APP_VERSION;
+  afterEach(() => {
+    if (before === undefined) delete process.env.APP_VERSION; else process.env.APP_VERSION = before;
+  });
+
+  test('every answer shows the version of the image, also a 404', async () => {
+    process.env.APP_VERSION = 'v15-abc1234';
     const res = await request(app).get('/no-such-page');
     expect(res.status).toBe(404);
-    expect(res.headers['x-product-release']).toBe('2');
+    expect(res.headers['x-product-version']).toBe('v15-abc1234');
+  });
+
+  test('shows "dev" when no version was set', async () => {
+    delete process.env.APP_VERSION;
+    const res = await request(app).get('/no-such-page');
+    expect(res.headers['x-product-version']).toBe('dev');
   });
 });
 
+// TODO 3: the list route. The fake db returns ROWS; we check the response AND the SQL that was sent.
 describe('GET /api/products', () => {
   test('returns all products, newest year first, price as a number', async () => {
     db.query.mockResolvedValueOnce({ rows: ROWS });

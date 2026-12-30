@@ -21,6 +21,10 @@ COPY --chown=node:node --from=build /app/node_modules ./node_modules
 COPY --chown=node:node package.json ./
 COPY --chown=node:node src ./src
 
+# The version tag, set by Jenkins (--build-arg APP_VERSION=...). Last, so a new version doesn't rebuild the layers above.
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
+
 USER node
 EXPOSE 3002
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
