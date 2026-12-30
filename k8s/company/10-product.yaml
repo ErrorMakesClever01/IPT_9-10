@@ -23,11 +23,12 @@ spec:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: ScheduleAnyway
+          matchLabelKeys: ["pod-template-hash"] # count only the copies of the new version, so an update also puts them on different nodes
           labelSelector:
             matchLabels: { app: product }
       containers:
         - name: product
-          image: 414904928550.dkr.ecr.ap-south-1.amazonaws.com/strata/product:v12-011bf69 # fixed version, never "latest"
+          image: 414904928550.dkr.ecr.ap-south-1.amazonaws.com/strata/product:v13-1f39151 # fixed version, never "latest"
           ports:
             - containerPort: 3002
           env:

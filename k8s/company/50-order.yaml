@@ -24,6 +24,7 @@ spec:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: ScheduleAnyway
+          matchLabelKeys: ["pod-template-hash"] # count only the copies of the new version, so an update also puts them on different nodes
           labelSelector:
             matchLabels: { app: order }
       containers:
