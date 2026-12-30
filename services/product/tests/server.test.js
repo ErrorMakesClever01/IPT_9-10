@@ -3,7 +3,7 @@
 const request = require('supertest');
 
 // Replace the real pg Pool with a fake, so no Postgres is needed.
-jest.mock('../src/db', () => ({ query: jest.fn(), end: jest.fn() }));
+jest.mock('../src/db', () => ({ query: jest.fn(), connect: jest.fn(), end: jest.fn() }));
 const db = require('../src/db');
 const app = require('../src/server');
 
@@ -139,17 +139,43 @@ describe('GET /api/products/:id', () => {
   });
 });
 
-// The stock routes (TODO 5) are still stubs that answer 501.
-describe('stock routes (not built yet)', () => {
-  test.each([
-    ['post', '/internal/stock/reserve'],
-    ['post', '/internal/stock/release'],
-  ])('%s %s answers 501 until implemented', async (method, path) => {
-    const res = await request(app)[method](path);
-    expect(res.status).toBe(501);
+// Stock routes used by the order service. db.connect() gives a fake client whose query() answers in order.
+describe('stock routes', () => {
+  const fakeClient = (...answers) => {
+    const c = { query: jest.fn(), release: jest.fn() };
+    answers.forEach((a) => c.query.mockResolvedValueOnce(a));
+    db.connect.mockResolvedValueOnce(c);
+    return c;
+  };
+
+  test('reserve answers 400 for invalid items', async () => {
+    const res = await request(app).post('/internal/stock/reserve').send({ items: [{ productId: 'x', qty: 0 }] });
+    expect(res.status).toBe(400);
   });
 
-  test.todo('POST /internal/stock/reserve returns 409 when stock is too low');
+  test('reserve takes the stock and returns names and prices', async () => {
+    const c = fakeClient({}, { rows: [{ id: 'abyss-300', name: 'Abyss 300', price: '640.00' }] }, {});
+    const res = await request(app).post('/internal/stock/reserve').send({ items: [{ productId: 'abyss-300', qty: 2 }] });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([{ productId: 'abyss-300', name: 'Abyss 300', price: 640, qty: 2 }]);
+    expect(c.query).toHaveBeenLastCalledWith('COMMIT');
+    expect(c.release).toHaveBeenCalled();
+  });
+
+  test('reserve answers 409 and rolls back when stock is too low', async () => {
+    const c = fakeClient({}, { rows: [] }, {}, { rows: [{ name: 'Abyss 300' }] });
+    const res = await request(app).post('/internal/stock/reserve').send({ items: [{ productId: 'abyss-300', qty: 99 }] });
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: 'Not enough stock for Abyss 300' });
+    expect(c.query).toHaveBeenCalledWith('ROLLBACK');
+  });
+
+  test('release gives the stock back', async () => {
+    db.query.mockResolvedValueOnce({ rows: [] });
+    const res = await request(app).post('/internal/stock/release').send({ items: [{ productId: 'abyss-300', qty: 2 }] });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ released: 1 });
+  });
 });
 
 describe('GET /metrics', () => {

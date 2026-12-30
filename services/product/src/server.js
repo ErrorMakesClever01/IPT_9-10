@@ -43,7 +43,6 @@ app.get('/metrics', async (req, res) => {
 
 const PORT = Number(process.env.PORT) || 3002;
 const SERVICE = 'product';
-const todo = (res, what) => res.status(501).type('text').send(`${SERVICE} service: TODO ${what}`);
 
 // Health: 200 when the database answers SELECT 1, 503 when it can't be reached.
 app.get('/health', async (req, res) => {
@@ -112,13 +111,71 @@ app.get('/api/products/:id', async (req, res) => {
   }
 });
 
-// TODO 5 (needed by the order service): POST /internal/stock/reserve {items:[{productId, qty}]}
-//         In ONE transaction, for each item: UPDATE products SET stock = stock - qty WHERE id = ... AND stock >= qty.
-//         If any item fails: ROLLBACK and answer 409 {"error":"Not enough stock for <name>"}.
-//         On success answer [{productId, name, price, qty}].
-//         POST /internal/stock/release gives stock back (used if saving the order fails).
-app.post('/internal/stock/reserve', (req, res) => todo(res, 'reserve stock'));
-app.post('/internal/stock/release', (req, res) => todo(res, 'release stock'));
+// ---- Stock routes, called only by the order service (inside the cluster, never through the gateway) ----
+// Code taken from the branch solution/full-app, adapted to this file's error style.
+
+// Checks {items:[{productId, qty}]} and sorts it, or returns null if it is not valid.
+function readItems(body) {
+  const items = Array.isArray(body && body.items) ? body.items : [];
+  if (!items.length) return null;
+  for (const it of items) {
+    if (typeof it.productId !== 'string' || !Number.isInteger(it.qty) || it.qty < 1 || it.qty > 99) return null;
+  }
+  // Same order every time, so two orders never lock rows in opposite order.
+  return [...items].sort((a, b) => a.productId.localeCompare(b.productId));
+}
+
+// POST /internal/stock/reserve {items:[{productId, qty}]} -> [{productId, name, price, qty}]
+// Takes the stock for every item, or for none of them (one transaction).
+app.post('/internal/stock/reserve', async (req, res) => {
+  const items = readItems(req.body);
+  if (!items) return res.status(400).json({ error: 'Invalid items' });
+  let client;
+  try {
+    client = await db.connect();
+    await client.query('BEGIN');
+    const lines = [];
+    for (const it of items) {
+      // Only takes stock if enough is left; "stock >= $2" makes overselling impossible.
+      const { rows } = await client.query(
+        'UPDATE products SET stock = stock - $2 WHERE id = $1 AND stock >= $2 RETURNING id, name, price',
+        [it.productId, it.qty],
+      );
+      if (!rows.length) {
+        await client.query('ROLLBACK');
+        const found = await client.query('SELECT name FROM products WHERE id = $1', [it.productId]);
+        return found.rows.length
+          ? res.status(409).json({ error: `Not enough stock for ${found.rows[0].name}` })
+          : res.status(404).json({ error: `Product ${it.productId} not found` });
+      }
+      lines.push({ productId: rows[0].id, name: rows[0].name, price: Number(rows[0].price), qty: it.qty });
+    }
+    await client.query('COMMIT');
+    res.json(lines);
+  } catch (err) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
+    console.error('reserve stock failed:', err.message);
+    res.status(500).json({ error: 'Internal error' });
+  } finally {
+    if (client) client.release();
+  }
+});
+
+// POST /internal/stock/release {items:[{productId, qty}]}: give stock back
+// (used when an order could not be saved after its stock was reserved).
+app.post('/internal/stock/release', async (req, res) => {
+  const items = readItems(req.body);
+  if (!items) return res.status(400).json({ error: 'Invalid items' });
+  try {
+    for (const it of items) {
+      await db.query('UPDATE products SET stock = stock + $2 WHERE id = $1', [it.productId, it.qty]);
+    }
+    res.json({ released: items.length });
+  } catch (err) {
+    console.error('release stock failed:', err.message);
+    res.status(500).json({ error: 'Internal error' });
+  }
+});
 
 app.use((req, res) => res.status(404).json({ error: "Not found", path: req.path }));
 
