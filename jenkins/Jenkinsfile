@@ -4,6 +4,8 @@
 
 def REQUIRE_APPROVAL = true    // THE SWITCH. true = a person clicks "Deploy" first (safe while learning).
                                // false = fully automatic: every good commit goes live (what "automatic CI/CD" means).
+def SAVE_VERSION_IN_GIT = false  // THE SECOND SWITCH. true = Jenkins writes the live version into the YAML in Git.
+                                 // false for now: only the repository owner can add the key (credential github-push) it needs.
 def DEPLOY_BRANCH    = 'feature/vijay-product'  // only this branch deploys. Other branches are built and tested only.
                                                 // Company practice later: 'main', reached only through a reviewed pull request.
 def ENABLED          = ['product', 'user', 'gateway']  // add 'order' when its code and image are ready
@@ -132,11 +134,18 @@ pipeline {
       // Runs only after a healthy rollout, so Git never records a version that failed.
       when { allOf { environment name: 'SKIP', value: 'no'; environment name: 'DEPLOY', value: 'yes' } }
       steps {
-        // If only this step fails, the app is already live and healthy: mark the build yellow, not red
-        catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE', message: 'Deployed, but the version was NOT saved in Git') {
-          withEnv(["BRANCH=${DEPLOY_BRANCH}"]) {
-            withCredentials([gitUsernamePassword(credentialsId: 'github-push', gitToolName: 'Default')]) {
-              sh 'bash jenkins/save-version.sh'
+        script {
+          if (!SAVE_VERSION_IN_GIT) {
+            echo "NOT saved by Jenkins. Live now: ${env.SERVICE} ${env.TAG}. Write this tag into k8s/company/*-${env.SERVICE}.yaml by hand and push it."
+            currentBuild.description = "Live: ${env.TAG}. Save it in Git by hand"
+          } else {
+            // If only this step fails, the app is already live and healthy: mark the build yellow, not red
+            catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE', message: 'Deployed, but the version was NOT saved in Git') {
+              withEnv(["BRANCH=${DEPLOY_BRANCH}"]) {
+                withCredentials([gitUsernamePassword(credentialsId: 'github-push', gitToolName: 'Default')]) {
+                  sh 'bash jenkins/save-version.sh'
+                }
+              }
             }
           }
         }
