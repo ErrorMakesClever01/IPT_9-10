@@ -68,6 +68,7 @@ spec:
           matchLabelKeys: ["pod-template-hash"] # count only the copies of the new version, so an update also puts them on different nodes
           labelSelector:
             matchLabels: { app: gateway }
+      terminationGracePeriodSeconds: 45 # 15 s wait + up to 30 s to finish open requests
       containers:
         - name: gateway
           image: 414904928550.dkr.ecr.ap-south-1.amazonaws.com/strata/gateway:6242608 # fixed version (git commit)
@@ -76,6 +77,8 @@ spec:
           resources:
             requests: { cpu: 25m, memory: 32Mi }
             limits: { memory: 128Mi }
+          lifecycle:                  # before stopping, keep answering 15 s: the load balancer needs this time to stop sending visitors here
+            preStop: { sleep: { seconds: 15 } }
           readinessProbe:
             httpGet: { path: /health, port: 8080 }
             periodSeconds: 10

@@ -56,6 +56,8 @@ spec:
           resources:
             requests: { cpu: 50m, memory: 96Mi }   # what the scheduler reserves on the node
             limits: { memory: 256Mi }              # above this the container is restarted (no CPU limit: no throttling)
+          lifecycle:                  # before stopping, keep answering 5 s, until the cluster no longer sends requests to this copy
+            preStop: { sleep: { seconds: 5 } }
           readinessProbe:             # /health runs "SELECT 1": get traffic only when the database answers
             httpGet: { path: /health, port: 3003 }
             initialDelaySeconds: 5
