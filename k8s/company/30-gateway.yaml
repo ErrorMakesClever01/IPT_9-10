@@ -70,7 +70,7 @@ spec:
             matchLabels: { app: gateway }
       containers:
         - name: gateway
-          image: 414904928550.dkr.ecr.ap-south-1.amazonaws.com/strata/gateway:9ee0582 # fixed version (git commit)
+          image: 414904928550.dkr.ecr.ap-south-1.amazonaws.com/strata/gateway:6242608 # fixed version (git commit)
           ports:
             - containerPort: 8080
           resources:
