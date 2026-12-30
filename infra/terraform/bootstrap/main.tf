@@ -1,11 +1,11 @@
-# bootstrap/main.tf
-# Run this folder ONCE, with local state, before anything else.
-# It creates the two things the real environments need for "remote state":
-#   1. an S3 bucket that stores terraform.tfstate (versioned + encrypted + private)
-#   2. a DynamoDB table that holds a lock so two people can't apply at the same time
+# Layer "bootstrap": the first setup that everything else depends on. Run it ONCE, before all other layers.
+# It creates only the S3 bucket where Terraform keeps its records (the "state") for every layer.
+#
+# The bucket can't store its own record before it exists. So the first apply keeps the record on the laptop,
+# and then backend.tf.later is renamed to backend.tf and the record moves into the bucket (steps in ../README.md).
 
 terraform {
-  required_version = ">= 1.6"
+  required_version = ">= 1.10"
   required_providers {
     aws = {
       source  = "hashicorp/aws"
@@ -15,56 +15,41 @@ terraform {
 }
 
 provider "aws" {
-  region = var.region
+  region              = "ap-south-1"
+  allowed_account_ids = ["414904928550"] # wrong AWS account = Terraform stops before it does anything
+  default_tags {
+    tags = { Project = "strata", Owner = "vijay", ManagedBy = "terraform" }
+  }
 }
 
-# Account ID of whoever runs this, used to make the bucket name unique (S3 names are global)
-data "aws_caller_identity" "current" {}
-
-resource "aws_s3_bucket" "tfstate" {
-  bucket = "${var.project}-tfstate-${data.aws_caller_identity.current.account_id}"
-
-  # Stop "terraform destroy" from deleting the bucket that holds all our state by accident
+resource "aws_s3_bucket" "state" {
+  bucket = "strata-tfstate-414904928550" # bucket names are unique in the whole world, so the account number is added
   lifecycle {
-    prevent_destroy = true
+    prevent_destroy = true # losing this bucket = Terraform forgets everything it manages
   }
 }
 
-# Keep old versions of the state file, so a broken apply can be rolled back
-resource "aws_s3_bucket_versioning" "tfstate" {
-  bucket = aws_s3_bucket.tfstate.id
-  versioning_configuration {
-    status = "Enabled"
-  }
+# Keep every old version of the state, so a damaged one can be replaced with the version before it
+resource "aws_s3_bucket_versioning" "state" {
+  bucket = aws_s3_bucket.state.id
+  versioning_configuration { status = "Enabled" }
 }
 
-# State can contain secrets (e.g. DB passwords), so encrypt it at rest
-resource "aws_s3_bucket_server_side_encryption_configuration" "tfstate" {
-  bucket = aws_s3_bucket.tfstate.id
-  rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
-    }
-  }
-}
-
-# Never let the state bucket become public
-resource "aws_s3_bucket_public_access_block" "tfstate" {
-  bucket                  = aws_s3_bucket.tfstate.id
+# The state can hold private details: nobody can make it public, not even by mistake
+resource "aws_s3_bucket_public_access_block" "state" {
+  bucket                  = aws_s3_bucket.state.id
   block_public_acls       = true
-  block_public_policy     = true
   ignore_public_acls      = true
+  block_public_policy     = true
   restrict_public_buckets = true
 }
 
-# Lock table: Terraform writes a row with key "LockID" while a plan/apply runs
-resource "aws_dynamodb_table" "locks" {
-  name         = "terraform-locks"
-  billing_mode = "PAY_PER_REQUEST" # no capacity to manage, costs ~0 for a few locks
-  hash_key     = "LockID"
-
-  attribute {
-    name = "LockID"
-    type = "S"
+# Files are stored encrypted. AES256 = keys managed by S3, free (a KMS key would cost about $1 a month)
+resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
+  bucket = aws_s3_bucket.state.id
+  rule {
+    apply_server_side_encryption_by_default { sse_algorithm = "AES256" }
   }
 }
+
+output "state_bucket" { value = aws_s3_bucket.state.id }

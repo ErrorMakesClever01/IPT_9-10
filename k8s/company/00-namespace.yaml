@@ -1,0 +1,32 @@
+# One namespace per service. Each has its own Secrets, access rules and quotas, so one team or one
+# mistake can't touch another service. Services call each other by full name:
+#   <service>.<namespace>.svc.cluster.local  e.g.  product.product.svc.cluster.local:3002
+# order has its namespace ready; its app (50-order.yaml) waits for the image
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gateway
+  labels:
+    app.kubernetes.io/part-of: strata
+    # During an update, a new gateway pod counts as Ready only after the ALB also sees it as healthy.
+    # Without this, old pods can stop before the ALB uses the new ones, and visitors get short errors.
+    # Only gateway needs it: it is the only service behind the ALB.
+    elbv2.k8s.aws/pod-readiness-gate-inject: enabled
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: product
+  labels: { app.kubernetes.io/part-of: strata }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: user
+  labels: { app.kubernetes.io/part-of: strata }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: order
+  labels: { app.kubernetes.io/part-of: strata }

@@ -1,3 +1,10 @@
 .terraform/
 *.tfstate
 *.tfstate.*
+# your values (IP, IDs): keep out of Git; the .example file is the template
+*.tfvars
+!*.tfvars.example
+# saved plans can show your IP and IDs
+plan.txt
+*.tfplan
+tfplan

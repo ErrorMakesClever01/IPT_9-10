@@ -1,0 +1,27 @@
+# Copy to terraform.tfvars (ignored by Git) and fill in. Every value comes from a READ-ONLY command in ../README.md, step 2.
+admin_cidr = "YOUR.PUBLIC.IP/32"
+
+# Only if the AWS values differ from the defaults in variables.tf (subnet ranges, descriptions, user name, key):
+# subnets = { ... }
+# app_sg_description = "..."
+# db_sg_description  = "..."
+# db_admin_username  = "..."
+
+existing = {
+  vpc       = "vpc-..."
+  igw       = "igw-..."
+  public_rt = "rtb-..."
+  subnets = {
+    "vijay-public-1a"     = "subnet-..."
+    "vijay-public-1b"     = "subnet-..."
+    "vijay-private-db-1a" = "subnet-..."
+    "vijay-private-db-1b" = "subnet-..."
+  }
+  app_sg           = "sg-..."
+  db_sg            = "sg-..."
+  db_subnet_group  = "vijay-db-subnets"
+  db               = "strata-db"
+  server           = "i-..."
+  jenkins_role     = "jenkins-ecr-role"
+  instance_profile = "jenkins-ecr-role"
+}

@@ -1,0 +1,34 @@
+name: monitoring
+services:
+  prometheus:                            # collects the metrics
+    image: prom/prometheus:v3.15.1
+    container_name: prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=1d # keep 1 day, to save disk
+    ports: ["127.0.0.1:9090:9090"]       # not open to the internet
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+  grafana:                               # shows the dashboards
+    image: grafana/grafana:13.3.4
+    container_name: grafana
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: ["grafana-data:/var/lib/grafana"]   # dashboards now survive a rebuild
+    restart: unless-stopped
+  node-exporter:                         # server CPU, memory and disk
+    image: prom/node-exporter:v1.9.1
+    container_name: node-exporter
+    command: ["--path.rootfs=/host"]
+    volumes: ["/:/host:ro"]
+    restart: unless-stopped
+networks:
+  default:
+    name: strata_default                 # same network as the app, so it can reach product
+    external: true
+volumes:
+  prometheus-data:
+  grafana-data:
+    name: grafana-data

@@ -1,0 +1,97 @@
+# APPLY ONLY AFTER strata/order:v3 is in ECR and product has the stock routes (infra/RUN-SHEET.md, block 8).
+# order service: Deployment (2 copies, health checks, limits, rolling update) + inside-only Service + PodDisruptionBudget.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order
+  namespace: order
+  labels: { app: order }
+spec:
+  replicas: 2                 # two copies: one can crash or be updated while the other serves
+  revisionHistoryLimit: 5     # keep 5 old versions for "kubectl rollout undo"
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0       # never go below 2 ready copies during an update
+      maxSurge: 1             # start 1 new copy, wait until Ready, then remove 1 old
+  selector:
+    matchLabels: { app: order }
+  template:
+    metadata:
+      labels: { app: order }
+    spec:
+      topologySpreadConstraints: # with 2 or more nodes: put the two copies on different nodes
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: order }
+      containers:
+        - name: order
+          image: 414904928550.dkr.ecr.ap-south-1.amazonaws.com/strata/order:v3 # fixed version, never "latest" (v1 and v2 are older images)
+          ports:
+            - containerPort: 3003
+          env:
+            - name: PORT
+              value: "3003"
+            - name: DB_HOST
+              value: strata-db.c5cw8ggwukh8.ap-south-1.rds.amazonaws.com # private address, not a secret
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: strata_db
+            - name: PGSSLMODE
+              value: verify-full
+            - name: NODE_EXTRA_CA_CERTS
+              value: /certs/global-bundle.pem
+            - name: USER_SERVICE_URL       # order checks the buyer exists (GET /internal/users/:id)
+              value: http://user.user.svc.cluster.local:3001
+            - name: PRODUCT_SERVICE_URL    # order reserves stock (POST /internal/stock/reserve)
+              value: http://product.product.svc.cluster.local:3002
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: order-db, key: DB_USER } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: order-db, key: DB_PASSWORD } }
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }   # what the scheduler reserves on the node
+            limits: { memory: 256Mi }              # above this the container is restarted (no CPU limit: no throttling)
+          readinessProbe:             # /health runs "SELECT 1": get traffic only when the database answers
+            httpGet: { path: /health, port: 3003 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:              # restart only if the process stops answering at all (not on a DB outage)
+            tcpSocket: { port: 3003 }
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          volumeMounts:
+            - name: rds-ca
+              mountPath: /certs
+              readOnly: true
+      volumes:
+        - name: rds-ca
+          configMap:
+            name: rds-ca
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order
+  namespace: order
+spec:
+  type: ClusterIP             # inside only: order.order.svc.cluster.local:3003, called by the gateway
+  selector: { app: order }
+  ports:
+    - port: 3003
+      targetPort: 3003
+---
+# During node upgrades or drains, keep at least 1 copy running
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: order
+  namespace: order
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: order }

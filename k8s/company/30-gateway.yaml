@@ -1,0 +1,114 @@
+# Gateway (nginx website): ConfigMap with its config + Deployment + inside-only Service + PodDisruptionBudget.
+# The public door is the Ingress (40-ingress.yaml), not this Service.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-nginx
+  namespace: gateway
+data:
+  default.conf: |
+    server {
+        listen 8080;
+        server_name _;
+        root /usr/share/nginx/html;
+        index index.html;
+
+        # Cluster DNS; full names because nginx doesn't add the search domain
+        resolver kube-dns.kube-system.svc.cluster.local valid=10s ipv6=off;
+        set $user_svc    http://user.user.svc.cluster.local:3001;
+        set $product_svc http://product.product.svc.cluster.local:3002;
+        set $order_svc   http://order.order.svc.cluster.local:3003;   # until order runs, only /api/orders fails (502) and the site uses demo orders; nginx still starts
+
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        location /api/users    { proxy_pass $user_svc; }
+        location /api/products { proxy_pass $product_svc; }
+        location /api/orders   { proxy_pass $order_svc; }
+
+        location /api/ {
+            default_type application/json;
+            return 404 '{"error":"unknown api route"}';
+        }
+
+        location = /health {
+            default_type application/json;
+            return 200 '{"service":"gateway","status":"ok"}';
+        }
+
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: gateway
+  labels: { app: gateway }
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: { app: gateway }
+  template:
+    metadata:
+      labels: { app: gateway }
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: gateway }
+      containers:
+        - name: gateway
+          image: 414904928550.dkr.ecr.ap-south-1.amazonaws.com/strata/gateway:9ee0582 # fixed version (git commit)
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          volumeMounts:
+            - name: nginx-conf
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+      volumes:
+        - name: nginx-conf
+          configMap:
+            name: gateway-nginx
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: gateway
+spec:
+  type: ClusterIP
+  selector: { app: gateway }
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gateway
+  namespace: gateway
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: gateway }

@@ -1,0 +1,20 @@
+x-rds: &rds
+  DB_HOST: <RDS_ENDPOINT>
+  PGSSLMODE: verify-full                 # encrypt, and check the certificate
+  NODE_EXTRA_CA_CERTS: /certs/rds-ca.pem
+
+services:
+  user:
+    environment: *rds
+    volumes: ["./rds-ca.pem:/certs/rds-ca.pem:ro"]
+    depends_on: !reset null              # no longer waits for the local database
+  product:
+    environment: *rds
+    volumes: ["./rds-ca.pem:/certs/rds-ca.pem:ro"]
+    depends_on: !reset null
+  order:
+    environment: *rds
+    volumes: ["./rds-ca.pem:/certs/rds-ca.pem:ro"]
+    depends_on: !reset null
+  db:
+    profiles: ["local"]                  # don't start the PostgreSQL container

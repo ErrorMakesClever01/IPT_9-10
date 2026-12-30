@@ -1,0 +1,9 @@
+global:
+  scrape_interval: 15s              # read the metrics every 15 seconds
+scrape_configs:
+  - job_name: product               # the name shown in Prometheus
+    static_configs:
+      - targets: ["product:3002"]   # service name and port
+  - job_name: server
+    static_configs:
+      - targets: ["node-exporter:9100"]

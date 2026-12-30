@@ -1,0 +1,153 @@
+// One pipeline for all four services: Git -> test -> build -> scan -> push to ECR -> (approve) -> deploy to EKS -> check or roll back -> save the version in Git.
+// Jenkins has one job per service (product, user, gateway, order), all pointing to this file.
+// The job's name tells the pipeline which service it builds: job "user" builds services/user and deploys to namespace user.
+
+def REQUIRE_APPROVAL = true    // THE SWITCH. true = a person clicks "Deploy" first (safe while learning).
+                               // false = fully automatic: every good commit goes live (what "automatic CI/CD" means).
+def DEPLOY_BRANCH    = 'feature/vijay-product'  // only this branch deploys. Other branches are built and tested only.
+                                                // Company practice later: 'main', reached only through a reviewed pull request.
+def ENABLED          = ['product', 'user', 'gateway']  // add 'order' when its code and image are ready
+
+pipeline {
+  agent any
+  options {
+    disableConcurrentBuilds()                         // one build of a service at a time
+    timestamps()
+    timeout(time: 45, unit: 'MINUTES')                // a stuck build can't block the small server forever
+    buildDiscarder(logRotator(numToKeepStr: '15'))    // old logs don't fill the disk
+  }
+  triggers {
+    pollSCM('H/2 * * * *')   // Jenkins checks Git every ~2 minutes (GitHub can't reach Jenkins on 8080, so no webhook yet)
+  }
+  parameters {
+    booleanParam(name: 'FORCE', defaultValue: false, description: 'Build even if nothing in this service changed')
+  }
+  environment {
+    SERVICE    = "${env.JOB_NAME.tokenize('/').last()}"
+    AWS_REGION = 'ap-south-1'
+    ECR        = '414904928550.dkr.ecr.ap-south-1.amazonaws.com'
+    IMAGE      = "${ECR}/strata/${SERVICE}"
+    TAG        = "v${env.BUILD_NUMBER}-${env.GIT_COMMIT ? env.GIT_COMMIT.take(7) : 'local'}"  // unique, never overwritten
+    CLUSTER    = 'strata-eks'
+    KUBECONFIG = "${env.WORKSPACE}/.kube/config"     // kubeconfig only inside this job's folder
+  }
+  stages {
+    stage('Check') {
+      steps {
+        script {
+          if (!(env.SERVICE in ENABLED)) { error("${env.SERVICE} is not enabled in the Jenkinsfile yet") }
+          // Build only the service that changed (the first build of a job always runs)
+          def changed = currentBuild.changeSets.any { cs -> cs.items.any { it.affectedPaths.any { p -> p.startsWith("services/${env.SERVICE}/") } } }
+          env.SKIP = (params.FORCE || currentBuild.changeSets.isEmpty() || changed) ? 'no' : 'yes'
+          env.DEPLOY = (env.GIT_BRANCH ==~ /(origin\/)?${DEPLOY_BRANCH}/) ? 'yes' : 'no'
+          echo "service=${env.SERVICE} tag=${env.TAG} skip=${env.SKIP} deploy=${env.DEPLOY}"
+        }
+      }
+    }
+    stage('Test') {
+      when { environment name: 'SKIP', value: 'no' }
+      steps {
+        dir("services/${SERVICE}") {
+          script {
+            if (fileExists('package.json')) {               // Node services
+              sh 'npm ci'
+              sh 'npm run lint --if-present'
+              sh 'npm run test:ci --if-present || npm test --if-present'
+            } else {
+              echo 'No Node tests here (gateway is nginx: its config is tested after the build)'
+            }
+          }
+        }
+      }
+    }
+    stage('Build image') {
+      when { environment name: 'SKIP', value: 'no' }
+      steps {
+        sh 'docker build --pull -t $IMAGE:$TAG services/$SERVICE'
+        script {
+          if (env.SERVICE == 'gateway') {
+            // nginx -t checks the config; the hosts it names only exist in the cluster, so map them to localhost here
+            sh '''docker run --rm --add-host user.user.svc.cluster.local:127.0.0.1 --add-host product.product.svc.cluster.local:127.0.0.1 \
+                  --add-host order.order.svc.cluster.local:127.0.0.1 --add-host kube-dns.kube-system.svc.cluster.local:127.0.0.1 \
+                  $IMAGE:$TAG nginx -t'''
+          }
+        }
+      }
+    }
+    stage('Size check (300 MB)') {
+      when { environment name: 'SKIP', value: 'no' }
+      steps {
+        sh '''
+          SIZE=$(docker image inspect $IMAGE:$TAG --format '{{.Size}}')
+          [ "$SIZE" -lt 314572800 ] || { echo "Image too big: $SIZE bytes"; exit 1; }
+        '''
+      }
+    }
+    stage('Security scan') {
+      when { environment name: 'SKIP', value: 'no' }
+      steps { sh 'trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed $IMAGE:$TAG' }
+    }
+    stage('Push to ECR') {
+      when { allOf { environment name: 'SKIP', value: 'no'; environment name: 'DEPLOY', value: 'yes' } }
+      steps {
+        // No keys: the server's role (jenkins-ecr-role) may push only to the four strata repositories
+        sh 'aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR'
+        sh 'docker push $IMAGE:$TAG'
+      }
+    }
+    stage('Approve') {
+      when { allOf { environment name: 'SKIP', value: 'no'; environment name: 'DEPLOY', value: 'yes'; expression { REQUIRE_APPROVAL } } }
+      steps {
+        timeout(time: 30, unit: 'MINUTES') {   // no answer in 30 minutes = not deployed
+          input message: "Deploy ${env.SERVICE} ${env.TAG} to strata-eks?", ok: 'Deploy'
+        }
+      }
+    }
+    stage('Deploy to EKS') {
+      when { allOf { environment name: 'SKIP', value: 'no'; environment name: 'DEPLOY', value: 'yes' } }
+      steps {
+        // The role's access entry allows edits only in the four app namespaces
+        sh 'aws eks update-kubeconfig --region $AWS_REGION --name $CLUSTER'
+        sh 'kubectl -n $SERVICE set image deployment/$SERVICE $SERVICE=$IMAGE:$TAG'
+        sh 'kubectl -n $SERVICE annotate deployment/$SERVICE kubernetes.io/change-cause="Jenkins ${JOB_NAME} #${BUILD_NUMBER}: $TAG" --overwrite'
+      }
+    }
+    stage('Check rollout') {
+      when { allOf { environment name: 'SKIP', value: 'no'; environment name: 'DEPLOY', value: 'yes' } }
+      steps {
+        script {
+          try {
+            sh 'kubectl -n $SERVICE rollout status deployment/$SERVICE --timeout=180s'   // both new pods must pass readiness
+          } catch (err) {
+            echo 'New version is not healthy: going back to the previous version'
+            sh 'kubectl -n $SERVICE rollout undo deployment/$SERVICE'
+            sh 'kubectl -n $SERVICE rollout status deployment/$SERVICE --timeout=180s'
+            error("Deploy of ${env.SERVICE} ${env.TAG} failed and was rolled back")
+          }
+        }
+      }
+    }
+    stage('Save version in Git') {
+      // The YAML in Git must name the version that really runs. Otherwise a rebuilt cluster starts the old one.
+      // Runs only after a healthy rollout, so Git never records a version that failed.
+      when { allOf { environment name: 'SKIP', value: 'no'; environment name: 'DEPLOY', value: 'yes' } }
+      steps {
+        // If only this step fails, the app is already live and healthy: mark the build yellow, not red
+        catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE', message: 'Deployed, but the version was NOT saved in Git') {
+          withEnv(["BRANCH=${DEPLOY_BRANCH}"]) {
+            withCredentials([gitUsernamePassword(credentialsId: 'github-push', gitToolName: 'Default')]) {
+              sh 'bash jenkins/save-version.sh'
+            }
+          }
+        }
+      }
+    }
+  }
+  post {
+    always {
+      junit allowEmptyResults: true, testResults: "services/${env.SERVICE}/reports/*.xml"
+      sh 'docker image rm $IMAGE:$TAG || true'   // keep the 20 GB disk from filling up
+      sh 'docker image prune -f || true'
+    }
+  }
+}

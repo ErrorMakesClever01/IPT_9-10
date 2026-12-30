@@ -1,0 +1,30 @@
+# Lives in namespace gateway: an Ingress can only send traffic to a Service in its own namespace.
+# The only public entry: an Application Load Balancer made by the AWS Load Balancer Controller.
+# AWS gives it a DNS name like  k8s-strata-xxxx.ap-south-1.elb.amazonaws.com  -> that is the website address.
+# COSTS MONEY while it exists. Delete this Ingress FIRST at cleanup (README), before any terraform destroy.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: strata
+  namespace: gateway
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing    # reachable from the internet
+    alb.ingress.kubernetes.io/target-type: ip            # ALB sends traffic straight to pod IPs (no NodePort)
+    alb.ingress.kubernetes.io/healthcheck-path: /health  # ALB checks each gateway pod here
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    # LATER (HTTPS, needs a domain + ACM certificate):
+    # alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    # alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:ap-south-1:414904928550:certificate/<id>
+    # alb.ingress.kubernetes.io/ssl-redirect: "443"
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway   # gateway serves the site and forwards /api/... to product and user
+                port:
+                  number: 8080
