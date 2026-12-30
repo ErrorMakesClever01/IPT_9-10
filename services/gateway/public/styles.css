@@ -125,6 +125,7 @@ input { font: inherit; color: inherit; }
 .api-status::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--mute); margin-right: 8px; vertical-align: 1px; }
 .api-status.live::before { background: #1a9c55; }
 .api-status.mock::before { background: #d18b00; }
+#productVersion { text-transform: none; } /* the exact tag, as it is in ECR: small letters stay small */
 
 /* ---------- form fields + buttons ---------- */
 .field { display: grid; gap: 6px; }

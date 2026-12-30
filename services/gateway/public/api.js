@@ -76,6 +76,7 @@
   };
 
   let mode = 'unknown'; // 'live' when the backend answers, 'mock' otherwise
+  let productVersion = ''; // from the X-Product-Version header of GET /api/products; empty when the header is missing
 
   async function call(path, opts = {}) {
     const res = await fetch('/api' + path, {
@@ -88,6 +89,7 @@
     const data = await res.json();
     if (!res.ok) { const e = new Error(data.error || res.statusText); e.http = res.status; throw e; }
     mode = 'live';
+    if (path === '/products') productVersion = res.headers.get('X-Product-Version') || '';
     return data;
   }
 
@@ -103,6 +105,7 @@
   const api = {
     IMG, CATEGORIES,
     get mode() { return mode; },
+    get productVersion() { return productVersion; },
 
     async health() {
       try { const r = await fetch('/api/products', { method: 'GET' }); mode = (r.headers.get('content-type') || '').includes('json') && r.ok ? 'live' : 'mock'; }

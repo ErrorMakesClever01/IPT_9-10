@@ -688,6 +688,11 @@
     const s = $('#apiStatus');
     s.textContent = api.mode === 'live' ? 'API live' : 'Demo data (API offline)';
     s.className = 'api-status ' + api.mode;
+    if (api.mode === 'live' && api.productVersion) {
+      const v = $('#productVersion');
+      v.textContent = 'Product version: ' + api.productVersion; // textContent: always plain text, never HTML
+      v.hidden = false;
+    }
     renderBag(); updateAccount();
     window.addEventListener('hashchange', navigate);
     await navigate();
