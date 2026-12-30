@@ -1,4 +1,4 @@
-// Connection pool to the shared strata_db (the product service's own schema). Settings come only from environment variables,
+/// Connection pool to the shared strata_db (the product service's own schema). Settings come only from environment variables,
 // which docker-compose.yml fills in from .env (never hard-code a password here).
 const { Pool } = require('pg');
 
