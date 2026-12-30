@@ -27,7 +27,7 @@ spec:
             matchLabels: { app: product }
       containers:
         - name: product
-          image: 414904928550.dkr.ecr.ap-south-1.amazonaws.com/strata/product:v11 # fixed version, never "latest"
+          image: 414904928550.dkr.ecr.ap-south-1.amazonaws.com/strata/product:v12-011bf69 # fixed version, never "latest"
           ports:
             - containerPort: 3002
           env:
