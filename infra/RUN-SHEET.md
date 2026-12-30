@@ -2,6 +2,8 @@
 
 For 30 Dec 2026, start 9:00 AM, goal: live before 1 PM. Paste **one line at a time**. After each block, compare with "Good".
 
+**Starting again after a clean-up (30 Dec, evening, or any later day):** keep the laptop on its charger, because Terraform runs on it. Block 1 (check), block 2 (only `start.ps1`), blocks 3 to 7, then **only 8c**. Skip 2a, 8a and 8b: they were needed once. The shop and the server get new addresses.
+
 **Stop rule:** if a plan wants to destroy anything, or a line says "must be replaced", don't apply it. Ask first.
 
 **Clean-up rule:** AWS raised the CodeBuild limit from 0 to 15 (seen on 30 Dec, about 1:35 AM), and the clean-up job started and ended with `SUCCEEDED`. That is no proof that it cleans up: there was nothing to delete, and the job also says `SUCCEEDED` when the skip switch is on. So this first time, stay until block 9 has finished, and see the 12 AM job as the safety net.
@@ -47,7 +49,7 @@ aws ec2 describe-instance-types --region ap-south-1 --filters "Name=free-tier-el
 
 ## Block 2: safety net first, then start the server and database
 
-**2a. nightly.** Why first: the cluster needs a role from this folder, and the safety net should exist before the expensive part.
+**2a. nightly. DONE on 30 Dec: skip it on a restart** and go on with "Start the server and database". Why first: the cluster needs a role from this folder, and the safety net should exist before the expensive part.
 
 ```powershell
 cd D:\DevOps\IPT9_10\IPT_9-10\IPT_9-10\infra\terraform\nightly
@@ -210,7 +212,7 @@ kubectl rollout restart deployment/gateway -n gateway
 
 **Important:** order `v3` alone is not enough. It asks `product` to reserve stock, and `product:v11` answers "not built yet" (501). So a new `product` image comes first.
 
-**8a. product with the stock routes** (about 15 minutes). The existing Jenkins job tests, scans and pushes it.
+**8a. product with the stock routes. DONE on 30 Dec: don't run it again.** It would copy older code over the current product. The existing Jenkins job tests, scans and pushes it.
 
 ```powershell
 cd D:\DevOps\IPT9_10\IPT_9-10\IPT_9-10
@@ -241,7 +243,7 @@ kubectl apply -f k8s/company/10-product.yaml
 kubectl rollout status deployment/product -n product --timeout=180s
 ```
 
-**8b. the order image v3** (about 15 minutes). Why on the server: it has Docker, the scanner and permission to push. Why from a Git commit: we can always say which code is in `v3`.
+**8b. the order image v3. DONE on 30 Dec: don't run it again.** `v3` is in ECR and can't be overwritten. Why on the server: it has Docker, the scanner and permission to push. Why from a Git commit: we can always say which code is in `v3`.
 
 ```powershell
 git switch -c feature/order-working
@@ -269,7 +271,7 @@ sudo docker push $ECR/strata/order:v3
 exit
 ```
 
-**8c. deploy order** (5 minutes). Its login and tables were made on 26 Dec with the other two.
+**8c. deploy order** (5 minutes). The only part of block 8 for a restart. Use the same window as block 5 (`$key`, `$srv`) and block 7 (`$alb`). Its login and tables were made on 26 Dec with the other two.
 ```powershell
 kubectl create configmap rds-ca -n order --from-file=global-bundle.pem
 $p = "$(ssh -i $key ubuntu@$srv "grep '^ORDER_DB_PASSWORD=' ~/strata/.env | cut -d= -f2-")".Trim().Trim('"',"'")
