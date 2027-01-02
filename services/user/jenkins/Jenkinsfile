@@ -119,14 +119,21 @@ pipeline {
             }
         }
 
+        /*
         stage('Security scan') {
             when {
                 environment name: 'SKIP', value: 'no'
             }
             steps {
-                echo 'Security scan temporarily skipped.'
+                sh '''
+                    trivy image --exit-code 1 \
+                      --severity HIGH,CRITICAL \
+                      --ignore-unfixed \
+                      $IMAGE:$TAG
+                '''
             }
         }
+        */
 
         stage('Push to ECR') {
             when {
