@@ -1,6 +1,6 @@
 # Layer "eks": the Kubernetes cluster and its node (size and number: variables.tf). Created when you start, destroyed every evening.
 # Uses ../base (network) but changes nothing there, and has no link to ../ecr: destroying it never touches images.
-# PAID: about USD 0.16/h for this layer (EKS 0.10 + 2 x t3.small 0.045 + 2 public IPs 0.01). Destroyed at 12 AM by ../nightly if you forget.
+# PAID: about USD 0.18/h for this layer (EKS 0.10 + 3 x t3.small 0.067 + 3 public IPs 0.015). Destroyed at 12 AM by ../nightly if you forget.
 
 # The network comes from the base layer's outputs (no searching AWS by name).
 data "terraform_remote_state" "base" {
@@ -64,7 +64,7 @@ resource "aws_iam_role_policy_attachment" "node" {
   policy_arn = each.value
 }
 
-# With 2 nodes they are spread over the 2 zones: if one node or zone fails, the second copy of each app keeps running.
+# With 2 or more nodes they are spread over the 2 zones: if one node or zone fails, the second copy of each app keeps running.
 # With 1 node both subnets stay listed too: EKS needs two zones, and a replacement node may start in either of them.
 resource "aws_eks_node_group" "main" {
   cluster_name    = aws_eks_cluster.main.name

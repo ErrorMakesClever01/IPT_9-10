@@ -43,7 +43,7 @@ The server types that AWS allows on this account's Free plan:
 aws ec2 describe-instance-types --region ap-south-1 --filters "Name=free-tier-eligible,Values=true" --query "InstanceTypes[].InstanceType" --output text
 ```
 
-**Good:** `t3.small` is in the list. We use 2 of them. `m7i-flex.large` (one big node) is the other choice, in `infra\terraform\eks\variables.tf`.
+**Good:** `t3.small` is in the list. We use 3 of them. `m7i-flex.large` (one big node) is the other choice, in `infra\terraform\eks\variables.tf`.
 
 ---
 
@@ -89,7 +89,7 @@ terraform apply tfplan
 
 ---
 
-## Block 3: the cluster. uses credits from here: about $0.16 an hour
+## Block 3: the cluster. uses credits from here: about $0.18 an hour
 
 ```powershell
 cd D:\DevOps\IPT9_10\IPT_9-10\IPT_9-10\infra\terraform\eks
@@ -102,7 +102,7 @@ terraform apply tfplan
 aws eks update-kubeconfig --region ap-south-1 --name strata-eks
 kubectl get nodes -o wide
 ```
-**Good:** 2 nodes, `Ready`.
+**Good:** 3 nodes, `Ready`. (Since 2 January: two for the shop, one for Prometheus and Grafana.)
 
 **If the node group fails** with `not eligible for Free Tier` or `VcpuLimitExceeded`: the cluster itself exists and costs money. Change the switch in `variables.tf` (block 1) and plan again. The plan may say that the failed **node group** must be replaced. That one is fine, because it never worked. Show the plan first.
 
@@ -205,6 +205,12 @@ Then in the browser, `http://` and the address:
 ```powershell
 kubectl rollout restart deployment/gateway -n gateway
 ```
+
+---
+
+## Block 7b: Prometheus and Grafana (after the shop is live)
+
+In CloudShell, in the repository folder: `bash infra/scripts/monitoring.sh install`, then `bash infra/scripts/monitoring.sh open`. What it does and why: [k8s/monitoring/README.md](../k8s/monitoring/README.md).
 
 ---
 

@@ -8,8 +8,9 @@ Everything in AWS that STRATA uses, written as code. Each folder is a **layer** 
 | `base` | `vijay-vpc`, 4 subnets, internet gateway, route table, `vijay-app-sg`, `vijay-db-sg`, `strata-db`, `ipt-service-server`, `jenkins-ecr-role` | permanent (server and database only **stopped**) | holds your data and Jenkins: changed rarely, never destroyed |
 | `ecr` | `strata/product`, `user`, `gateway`, `order` | permanent | images must survive when the cluster goes |
 | `nightly` | 12 AM clean-up job, timer, failure email | permanent | runs inside AWS when your laptop is off |
-| `eks` | `strata-eks` cluster, 2 × t3.small nodes (switch: `eks\variables.tf`), Jenkins access | **daily** (create, then destroy) | the main cost: about $0.16/h |
+| `eks` | `strata-eks` cluster, 3 × t3.small nodes (switch: `eks\variables.tf`), Jenkins access | **daily** (create, then destroy) | the main cost: about $0.18/h |
 | `addons` | AWS Load Balancer Controller | **daily** | needs the cluster; must go before it |
+| `monitoring` | Prometheus and Grafana, one dashboard per service (see [k8s/monitoring](../../k8s/monitoring/README.md)) | **daily** | if it fails, the shop is not touched; it goes away with the cluster |
 
 The layers read each other's **outputs** (`terraform_remote_state`), not AWS names. `eks` has no link to `ecr`: destroying the cluster never touches images.
 `bootstrap`, `base`, `ecr` and the database/server have `prevent_destroy`; RDS also has deletion protection.
