@@ -8,7 +8,7 @@ def SAVE_VERSION_IN_GIT = false  // THE SECOND SWITCH. true = Jenkins writes the
                                  // false for now: only the repository owner can add the key (credential github-push) it needs.
 def DEPLOY_BRANCH    = 'feature/vijay-product'  // only this branch deploys. Other branches are built and tested only.
                                                 // Company practice later: 'main', reached only through a reviewed pull request.
-def ENABLED          = ['product', 'user', 'gateway']  // add 'order' when its code and image are ready
+def ENABLED          = ['product']  // add 'order' when its code and image are ready
 
 pipeline {
   agent any
@@ -111,6 +111,8 @@ pipeline {
       steps {
         // The role's access entry allows edits only in the four app namespaces
         sh 'aws eks update-kubeconfig --region $AWS_REGION --name $CLUSTER'
+        sh 'pwd'
+        sh 'kubectl apply -f k8s/company/01-product-ns.yaml'
         sh 'kubectl -n $SERVICE set image deployment/$SERVICE $SERVICE=$IMAGE:$TAG'
         sh 'kubectl -n $SERVICE annotate deployment/$SERVICE kubernetes.io/change-cause="Jenkins ${JOB_NAME} #${BUILD_NUMBER}: $TAG" --overwrite'
       }

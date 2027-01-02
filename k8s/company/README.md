@@ -35,7 +35,7 @@ Internet
 | **Pod Identity for AWS permissions** | The controller gets a role only it can use, with no access keys stored anywhere. | Keys in files, or giving the node every permission |
 
 ## Cost
-2 x t3.small (one isn't enough: about 18 pods, 11 fit on one node) + EKS + ALB = **about $0.19/hour (₹17)**, plus the server and database. Delete everything the same day (Cleanup below).
+3 x t3.small (the shop's 18 pods need two nodes, monitoring needs the third; 11 pods fit on one) + EKS + ALB = **about $0.22/hour (₹20)**, plus the server and database. Delete everything the same day (Cleanup below).
 
 ## Go live
 
