@@ -3,7 +3,7 @@ def REQUIRE_APPROVAL = true
 def SAVE_VERSION_IN_GIT = false
 
 def DEPLOY_BRANCH = 'feature/bhuvaneshwari-user'
-def ENABLED = ['product', 'user', 'gateway']
+def ENABLED = ['user']
 
 pipeline {
     agent any
