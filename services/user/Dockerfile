@@ -1,4 +1,3 @@
-
 # Stage 1: Install dependencies
 FROM node:22-alpine AS deps
 
@@ -11,23 +10,27 @@ RUN npm ci --omit=dev
 
 # Stage 2: Run the application
 FROM node:22-alpine
+
+# Update Alpine security packages
 RUN apk upgrade --no-cache
+
+# Update npm bundled dependencies
+RUN npm install -g npm@latest
 
 WORKDIR /app
 
 ENV NODE_ENV=production
 
-# Copy dependencies from the first stage
+# Copy application dependencies
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 
 # Copy application files
 COPY --chown=node:node package*.json ./
 COPY --chown=node:node src ./src
 
-# Run as a non-root user
+# Run as non-root user
 USER node
 
-# Application port
 EXPOSE 3001
 
 # Container health check
