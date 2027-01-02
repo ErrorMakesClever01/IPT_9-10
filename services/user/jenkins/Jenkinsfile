@@ -1,0 +1,268 @@
+
+def REQUIRE_APPROVAL = true
+def SAVE_VERSION_IN_GIT = false
+
+def DEPLOY_BRANCH = 'feature/bhuvaneshwari-user'
+def ENABLED = ['user']
+
+pipeline {
+    agent any
+
+    options {
+        disableConcurrentBuilds()
+        timestamps()
+        timeout(time: 45, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '15'))
+    }
+
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
+    parameters {
+        booleanParam(
+            name: 'FORCE',
+            defaultValue: false,
+            description: 'Build even if no User Service changes are detected'
+        )
+    }
+
+    environment {
+        SERVICE = "${env.JOB_NAME.tokenize('/').last()}"
+        AWS_REGION = 'ap-south-1'
+        ECR = '414904928550.dkr.ecr.ap-south-1.amazonaws.com'
+        IMAGE = "${ECR}/strata/${SERVICE}"
+        TAG = "v${env.BUILD_NUMBER}-${env.GIT_COMMIT ? env.GIT_COMMIT.take(7) : 'local'}"
+        CLUSTER = 'strata-eks'
+        KUBECONFIG = "${env.WORKSPACE}/.kube/config"
+    }
+
+    stages {
+        stage('Check') {
+            steps {
+                script {
+                    if (!(env.SERVICE in ENABLED)) {
+                        error("${env.SERVICE} is not enabled")
+                    }
+
+                    def changed = currentBuild.changeSets.any { cs ->
+                        cs.items.any { item ->
+                            item.affectedPaths.any { path ->
+                                path.startsWith("services/${env.SERVICE}/")
+                            }
+                        }
+                    }
+
+                    env.SKIP = (
+                        params.FORCE ||
+                        currentBuild.changeSets.isEmpty() ||
+                        changed
+                    ) ? 'no' : 'yes'
+
+                    env.DEPLOY = (
+                        env.GIT_BRANCH ==~ /(origin\/)?${DEPLOY_BRANCH}/
+                    ) ? 'yes' : 'no'
+
+                    echo "Service: ${env.SERVICE}"
+                    echo "Image: ${env.IMAGE}:${env.TAG}"
+                    echo "Skip: ${env.SKIP}"
+                    echo "Deploy: ${env.DEPLOY}"
+                }
+            }
+        }
+
+        stage('Test') {
+            when {
+                environment name: 'SKIP', value: 'no'
+            }
+            steps {
+                dir("services/${SERVICE}") {
+                    script {
+                        if (fileExists('package.json')) {
+                            sh 'npm ci'
+                            sh 'npm run lint --if-present'
+                            sh 'npm run test:ci --if-present || npm test --if-present'
+                        } else {
+                            echo 'No Node.js tests available.'
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Build image') {
+            when {
+                environment name: 'SKIP', value: 'no'
+            }
+            steps {
+                sh '''
+                    docker build --pull \
+                      --build-arg APP_VERSION=$TAG \
+                      -t $IMAGE:$TAG \
+                      services/$SERVICE
+                '''
+            }
+        }
+
+        stage('Size check (300 MB)') {
+            when {
+                environment name: 'SKIP', value: 'no'
+            }
+            steps {
+                sh '''
+                    SIZE=$(docker image inspect $IMAGE:$TAG --format '{{.Size}}')
+                    [ "$SIZE" -lt 314572800 ] || {
+                        echo "Image too big: $SIZE bytes"
+                        exit 1
+                    }
+                '''
+            }
+        }
+
+        stage('Security scan') {
+            when {
+                environment name: 'SKIP', value: 'no'
+            }
+            steps {
+                sh '''
+                    trivy image --exit-code 1 \
+                      --severity HIGH,CRITICAL \
+                      --ignore-unfixed \
+                      $IMAGE:$TAG
+                '''
+            }
+        }
+
+        stage('Push to ECR') {
+            when {
+                allOf {
+                    environment name: 'SKIP', value: 'no'
+                    environment name: 'DEPLOY', value: 'yes'
+                }
+            }
+            steps {
+                sh '''
+                    aws ecr get-login-password \
+                      --region $AWS_REGION |
+                    docker login \
+                      --username AWS \
+                      --password-stdin $ECR
+
+                    docker push $IMAGE:$TAG
+                '''
+            }
+        }
+
+        stage('Approve') {
+            when {
+                allOf {
+                    environment name: 'SKIP', value: 'no'
+                    environment name: 'DEPLOY', value: 'yes'
+                    expression { REQUIRE_APPROVAL }
+                }
+            }
+            steps {
+                timeout(time: 30, unit: 'MINUTES') {
+                    input message: "Deploy ${env.SERVICE} ${env.TAG} to EKS?",
+                          ok: 'Deploy'
+                }
+            }
+        }
+
+        stage('Deploy to EKS') {
+            when {
+                allOf {
+                    environment name: 'SKIP', value: 'no'
+                    environment name: 'DEPLOY', value: 'yes'
+                }
+            }
+            steps {
+                sh '''
+                    mkdir -p "$(dirname "$KUBECONFIG")"
+
+                    aws eks update-kubeconfig \
+                      --region $AWS_REGION \
+                      --name $CLUSTER \
+                      --kubeconfig "$KUBECONFIG"
+
+                    kubectl -n $SERVICE set image \
+                      deployment/$SERVICE \
+                      $SERVICE=$IMAGE:$TAG \
+                      --kubeconfig "$KUBECONFIG"
+
+                    kubectl -n $SERVICE annotate deployment/$SERVICE \
+                      kubernetes.io/change-cause="Jenkins ${JOB_NAME} #${BUILD_NUMBER}: $TAG" \
+                      --overwrite \
+                      --kubeconfig "$KUBECONFIG"
+                '''
+            }
+        }
+
+        stage('Check rollout') {
+            when {
+                allOf {
+                    environment name: 'SKIP', value: 'no'
+                    environment name: 'DEPLOY', value: 'yes'
+                }
+            }
+            steps {
+                script {
+                    try {
+                        sh '''
+                            kubectl -n $SERVICE rollout status \
+                              deployment/$SERVICE \
+                              --timeout=180s \
+                              --kubeconfig "$KUBECONFIG"
+                        '''
+                    } catch (err) {
+                        echo 'Deployment failed. Rolling back.'
+
+                        sh '''
+                            kubectl -n $SERVICE rollout undo \
+                              deployment/$SERVICE \
+                              --kubeconfig "$KUBECONFIG"
+
+                            kubectl -n $SERVICE rollout status \
+                              deployment/$SERVICE \
+                              --timeout=180s \
+                              --kubeconfig "$KUBECONFIG"
+                        '''
+
+                        error("Deployment failed and rollback was attempted.")
+                    }
+                }
+            }
+        }
+
+        stage('Save version in Git') {
+            when {
+                allOf {
+                    environment name: 'SKIP', value: 'no'
+                    environment name: 'DEPLOY', value: 'yes'
+                }
+            }
+            steps {
+                script {
+                    if (!SAVE_VERSION_IN_GIT) {
+                        echo "Live version: ${env.TAG}. Save YAML version manually."
+                        currentBuild.description = "Live: ${env.TAG}"
+                    } else {
+                        echo 'Git version saving needs additional configuration.'
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            junit allowEmptyResults: true,
+                  testResults: "services/${env.SERVICE}/reports/*.xml"
+
+            sh '''
+                docker image rm $IMAGE:$TAG || true
+                docker image prune -f || true
+            '''
+        }
+    }
+}
