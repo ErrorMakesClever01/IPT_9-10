@@ -1,0 +1,24 @@
+# A login that can do one thing: open the private connection to Grafana and Prometheus.
+# It can't see the shop, its passwords, or change anything. infra/scripts/monitoring.sh makes a key for it that ends after 8 hours.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: monitoring-viewer, namespace: monitoring }
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: monitoring-viewer, namespace: monitoring }
+rules:
+  - apiGroups: [""]
+    resources: [services, pods]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods/portforward]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: monitoring-viewer, namespace: monitoring }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: monitoring-viewer }
+subjects:
+  - { kind: ServiceAccount, name: monitoring-viewer, namespace: monitoring }

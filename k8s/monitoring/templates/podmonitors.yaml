@@ -1,0 +1,19 @@
+# Services whose code counts its own requests: Prometheus reads /metrics from every copy, straight from the pod.
+# The gateway forwards only /api/..., so /metrics can't be opened from the internet.
+{{- range $name, $s := .Values.services }}
+{{- if $s.metrics }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ $name }}
+  namespace: monitoring
+spec:
+  namespaceSelector: { matchNames: [{{ $name }}] }
+  selector: { matchLabels: { app: {{ $name }} } }
+  podMetricsEndpoints:
+    - portNumber: {{ $s.port }}
+      path: /metrics
+      interval: 30s
+{{- end }}
+{{- end }}

@@ -1,0 +1,55 @@
+# Alarm rules. They show in Grafana under Alerting and on the STRATA overview. Email comes later (Alertmanager).
+# "for" = the problem must last this long, so a normal update or one slow answer gives no false alarm.
+{{- range $name, $s := .Values.services }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $name }}
+  namespace: monitoring
+spec:
+  groups:
+    - name: strata-{{ $name }}
+      rules:
+        - alert: ServiceDown
+          expr: probe_success{service="{{ $name }}", check="health"} == 0
+          for: 2m
+          labels: { team: strata, service: {{ $name }}, severity: critical }
+          annotations: { summary: "{{ $name }} doesn't answer /health" }
+        - alert: CopyMissing
+          expr: kube_deployment_status_replicas_available{namespace="{{ $name }}", deployment="{{ $name }}"} < kube_deployment_spec_replicas{namespace="{{ $name }}", deployment="{{ $name }}"}
+          for: 5m
+          labels: { team: strata, service: {{ $name }}, severity: warning }
+          annotations: { summary: "{{ $name }} runs with fewer copies than it should" }
+        - alert: RestartsOften
+          expr: sum(increase(kube_pod_container_status_restarts_total{namespace="{{ $name }}"}[15m])) > 2
+          labels: { team: strata, service: {{ $name }}, severity: warning }
+          annotations: { summary: "{{ $name }} restarted more than 2 times in 15 minutes" }
+        - alert: MemoryNearLimit
+          expr: max(container_memory_working_set_bytes{namespace="{{ $name }}", container="{{ $name }}"}) / max(kube_pod_container_resource_limits{namespace="{{ $name }}", container="{{ $name }}", resource="memory"}) > 0.9
+          for: 5m
+          labels: { team: strata, service: {{ $name }}, severity: warning }
+          annotations: { summary: "{{ $name }} uses more than 90% of its memory limit and may be restarted" }
+        {{- if $s.metrics }}
+        - alert: ManyErrors
+          expr: sum(rate(http_requests_total{namespace="{{ $name }}", status=~"5.."}[5m])) / sum(rate(http_requests_total{namespace="{{ $name }}"}[5m])) > 0.05
+          for: 5m
+          labels: { team: strata, service: {{ $name }}, severity: critical }
+          annotations: { summary: "More than 5% of the answers of {{ $name }} are errors" }
+        {{- end }}
+{{- end }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: shop
+  namespace: monitoring
+spec:
+  groups:
+    - name: strata-shop
+      rules:
+        - alert: ShopDown
+          expr: probe_success{service="shop", check="products"} == 0
+          for: 2m
+          labels: { team: strata, service: shop, severity: critical }
+          annotations: { summary: "The product list can't be loaded through the gateway" }

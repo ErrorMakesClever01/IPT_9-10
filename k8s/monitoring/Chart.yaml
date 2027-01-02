@@ -1,0 +1,5 @@
+apiVersion: v2
+name: strata-monitoring
+description: What Prometheus checks for each STRATA service, one Grafana dashboard per service, and the alarm rules.
+type: application
+version: 1.0.0

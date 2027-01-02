@@ -1,0 +1,35 @@
+# The health check: every 30 seconds the blackbox exporter opens /health of each service, like a visitor inside the cluster.
+# product, user and order also ask the database there, so this finds a broken database too.
+{{- range $name, $s := .Values.services }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: {{ $name }}-health
+  namespace: monitoring
+spec:
+  interval: 30s
+  scrapeTimeout: 10s
+  module: http_2xx            # good = the answer is 200 to 299 within 5 seconds
+  prober: { url: "blackbox.monitoring.svc:9115" }
+  targets:
+    staticConfig:
+      static: ["http://{{ $name }}.{{ $name }}.svc.cluster.local:{{ $s.port }}/health"]
+      labels: { service: {{ $name }}, check: health }
+{{- end }}
+---
+# The whole way at once: gateway -> product -> database, the same page that customers load.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: shop-products
+  namespace: monitoring
+spec:
+  interval: 30s
+  scrapeTimeout: 10s
+  module: http_2xx
+  prober: { url: "blackbox.monitoring.svc:9115" }
+  targets:
+    staticConfig:
+      static: ["http://gateway.gateway.svc.cluster.local:8080/api/products"]
+      labels: { service: shop, check: products }

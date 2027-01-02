@@ -1,0 +1,5 @@
+# Settings of prometheus-blackbox-exporter. Which addresses it opens is in k8s/monitoring/templates/probes.yaml.
+fullnameOverride: blackbox
+resources:
+  requests: { cpu: 10m, memory: 24Mi }
+  limits: { memory: 64Mi }

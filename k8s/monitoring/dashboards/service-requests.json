@@ -1,0 +1,147 @@
+[
+  {
+    "id": 20,
+    "title": "Requests per second",
+    "description": "Counted by the service's own code. /health and /metrics are left out, because only machines open them.",
+    "type": "timeseries",
+    "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+    },
+    "gridPos": {
+      "x": 0,
+      "y": 28,
+      "w": 8,
+      "h": 8
+    },
+    "targets": [
+      {
+        "refId": "A",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "expr": "sum by (method, route) (rate(http_requests_total{namespace=\"__SERVICE__\", route!~\"/health|/metrics\"}[5m]))",
+        "legendFormat": "{{method}} {{route}}"
+      }
+    ],
+    "fieldConfig": {
+      "defaults": {
+        "unit": "reqps",
+        "min": 0,
+        "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 8,
+          "showPoints": "never"
+        }
+      },
+      "overrides": []
+    },
+    "options": {
+      "legend": {
+        "displayMode": "list",
+        "placement": "bottom"
+      },
+      "tooltip": {
+        "mode": "multi"
+      }
+    }
+  },
+  {
+    "id": 21,
+    "title": "Answers that are errors",
+    "description": "Share of 5xx answers: the service itself failed. Normal is 0%.",
+    "type": "timeseries",
+    "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+    },
+    "gridPos": {
+      "x": 8,
+      "y": 28,
+      "w": 8,
+      "h": 8
+    },
+    "targets": [
+      {
+        "refId": "A",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "expr": "(sum(rate(http_requests_total{namespace=\"__SERVICE__\", route!~\"/health|/metrics\", status=~\"5..\"}[5m])) or vector(0)) / (sum(rate(http_requests_total{namespace=\"__SERVICE__\", route!~\"/health|/metrics\"}[5m])) > 0)",
+        "legendFormat": "errors"
+      }
+    ],
+    "fieldConfig": {
+      "defaults": {
+        "unit": "percentunit",
+        "min": 0,
+        "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 8,
+          "showPoints": "never"
+        },
+        "max": 1
+      },
+      "overrides": []
+    },
+    "options": {
+      "legend": {
+        "displayMode": "list",
+        "placement": "bottom"
+      },
+      "tooltip": {
+        "mode": "multi"
+      }
+    }
+  },
+  {
+    "id": 22,
+    "title": "Speed: 95 of 100 requests are faster than",
+    "description": "The average hides slow answers, so companies look at the 95% line.",
+    "type": "timeseries",
+    "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+    },
+    "gridPos": {
+      "x": 16,
+      "y": 28,
+      "w": 8,
+      "h": 8
+    },
+    "targets": [
+      {
+        "refId": "A",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "expr": "histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket{namespace=\"__SERVICE__\", route!~\"/health|/metrics\"}[5m])))",
+        "legendFormat": "{{route}}"
+      }
+    ],
+    "fieldConfig": {
+      "defaults": {
+        "unit": "s",
+        "min": 0,
+        "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 8,
+          "showPoints": "never"
+        }
+      },
+      "overrides": []
+    },
+    "options": {
+      "legend": {
+        "displayMode": "list",
+        "placement": "bottom"
+      },
+      "tooltip": {
+        "mode": "multi"
+      }
+    }
+  }
+]

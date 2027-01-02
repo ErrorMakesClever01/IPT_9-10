@@ -1,0 +1,12 @@
+# The list of services. Each one gets a health check, alarm rules and its own dashboard.
+# A new service = one new block here. Nothing else has to change.
+#   port:    the port of its Service
+#   metrics: true if its code has a /metrics page that counts requests. Then its dashboard also shows
+#            requests, errors and speed. Today only product has it.
+services:
+  gateway: { port: 8080, metrics: false }
+  product: { port: 3002, metrics: true }
+  user:    { port: 3001, metrics: false }
+  order:   { port: 3003, metrics: false }
+
+filesFingerprint: ""   # filled by Terraform, see infra/terraform/monitoring/main.tf
