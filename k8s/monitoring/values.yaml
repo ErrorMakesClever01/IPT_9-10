@@ -1,0 +1,24 @@
+# Small settings, because our servers are small
+alertmanager:
+  enabled: false   # alerts come later
+
+# AWS runs these parts, so we can't read them
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    retention: 1d
+    serviceMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 300Mi
+      limits:
+        memory: 800Mi

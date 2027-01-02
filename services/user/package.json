@@ -1,0 +1,18 @@
+{
+  "name": "strata-user-service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "STRATA user service",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "express": "^4.21.2",
+    "pg": "^8.23.1"
+  }
+}

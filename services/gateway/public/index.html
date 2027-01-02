@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>STRATA · Watches built to be worn</title>
+  <meta name="description" content="STRATA independent watches. Dive, chronograph, dress and field watches in small numbered batches." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://images.unsplash.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%230a0a0a%22/%3E%3Ctext x=%2216%22 y=%2221%22 font-family=%22Arial%22 font-weight=%22700%22 font-size=%2213%22 fill=%22%23fff%22 text-anchor=%22middle%22%3EST%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip" href="#app">Skip to content</a>
+  <div class="progress" id="progress" aria-hidden="true"></div>
+
+  <header class="hdr" id="hdr">
+    <a href="#/" class="hdr-logo" aria-label="STRATA home"><span>STRA</span><span>TA</span></a>
+    <button class="hdr-burger" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="menu"><i></i><i></i></button>
+    <div class="hdr-icons">
+      <a href="#/shop" id="searchLink" aria-label="Search the shop">
+        <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+      </a>
+      <a href="#/login" id="accountLink" aria-label="Account">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+      </a>
+      <button id="cartBtn" aria-label="Open bag">
+        <svg viewBox="0 0 24 24"><path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+        <span class="hdr-count" id="cartCount">0</span>
+      </button>
+    </div>
+  </header>
+
+  <nav class="menu" id="menu" aria-hidden="true">
+    <ul>
+      <li><a href="#/shop">Shop all</a></li>
+      <li><a href="#/shop/dive">Dive</a></li>
+      <li><a href="#/shop/chrono">Chronograph</a></li>
+      <li><a href="#/shop/limited">Limited editions</a></li>
+      <li><a href="#/orders">My orders</a></li>
+      <li><a href="#/about">Our story</a></li>
+    </ul>
+    <p class="mono menu-foot">STRATA · Independent watchmakers · Est. 2026</p>
+  </nav>
+
+  <div class="page">
+    <main id="app" tabindex="-1"></main>
+  </div>
+
+  <footer class="ftr">
+    <div class="ftr-inner">
+      <ul class="ftr-nav mono">
+        <li><a href="#/shop">Shop</a></li>
+        <li><a href="#/shop/limited">Limited editions</a></li>
+        <li><a href="#/about">Our story</a></li>
+        <li><a href="#/orders">Orders</a></li>
+        <li><a href="#/login">Account</a></li>
+      </ul>
+      <div class="rule"></div>
+      <form class="news" id="newsForm" novalidate>
+        <h2 class="h2">Hear about the next release</h2>
+        <div class="news-radios">
+          <label><input type="radio" name="who" value="collector" checked /> <span>Collector</span></label>
+          <label><input type="radio" name="who" value="retailer" /> <span>Retailer</span></label>
+        </div>
+        <label class="field"><span>Email*</span><input type="email" name="email" required autocomplete="email" /></label>
+        <label class="check"><input type="checkbox" name="ok" required /> <span>I agree to get emails about new releases. Unsubscribe any time.</span></label>
+        <button class="btn-solid" type="submit">Subscribe</button>
+      </form>
+      <div class="rule"></div>
+      <div class="ftr-cta">
+        <h2 class="h2">Questions about a watch or an order?</h2>
+        <a href="mailto:hello@strata.example" class="btn-arrow"><span>Contact us</span><i aria-hidden="true">→</i></a>
+      </div>
+      <div class="rule"></div>
+      <div class="ftr-brand">STRATA</div>
+      <div class="ftr-bottom mono">
+        <span>© STRATA 2026</span>
+        <span id="apiStatus" class="api-status">Checking API…</span>
+        <span>IPT DevOps project</span>
+      </div>
+    </div>
+  </footer>
+
+  <aside class="bag" id="bag" aria-hidden="true" aria-label="Your bag">
+    <div class="bag-head">
+      <h2 class="mono" id="bagTitle">Your bag</h2>
+      <button id="bagClose" class="mono" aria-label="Close bag">Close ✕</button>
+    </div>
+    <div class="bag-items" id="bagItems" data-lenis-prevent></div>
+    <div class="bag-foot">
+      <div class="bag-row mono"><span>Subtotal</span><strong id="bagTotal">$0.00</strong></div>
+      <a href="#/checkout" class="btn-solid" id="bagCheckout">Checkout</a>
+      <p class="mono muted bag-note">Free shipping · 30-day returns · 5-year warranty</p>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <div class="qv" id="qv" aria-hidden="true">
+    <div class="qv-panel" role="dialog" aria-modal="true" aria-labelledby="qvTitle" data-lenis-prevent>
+      <button class="qv-close mono" id="qvClose" aria-label="Close quick view">Close ✕</button>
+      <div class="qv-body" id="qvBody"></div>
+    </div>
+  </div>
+
+  <div class="wipe" id="wipe" aria-hidden="true"><span>STRATA</span></div>
+  <div class="toast mono" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
