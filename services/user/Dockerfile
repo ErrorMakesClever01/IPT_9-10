@@ -11,6 +11,7 @@ RUN npm ci --omit=dev
 
 # Stage 2: Run the application
 FROM node:22-alpine
+RUN apk upgrade --no-cache
 
 WORKDIR /app
 
